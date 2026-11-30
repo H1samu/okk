@@ -1610,5 +1610,22 @@
     "qrPrefillDriveId": "",
     "fillFrequency": "",
     "viewer": "culinary_journal.html"
+  },
+  {
+    "id": "НАССР-К-11",
+    "name": "НАССР-К-11 Журнал входного контроля",
+    "tags": [
+      "Кулинария"
+    ],
+    "sheetId": "1G2-6g74Y2QpbEyiw4liqpgEEQk-cIma-hDaBy-18CwA",
+    "sheetName": "Приходные накладные",
+    "sheetUrl": "https://docs.google.com/spreadsheets/d/1G2-6g74Y2QpbEyiw4liqpgEEQk-cIma-hDaBy-18CwA/edit?gid=526422157#gid=526422157",
+    "formUrl": "",
+    "formUrlEdit": "",
+    "qrDriveId": "",
+    "formUrlPrefill": "",
+    "qrPrefillDriveId": "",
+    "fillFrequency": "",
+    "viewer": "culinary_journal.html"
   }
 ]

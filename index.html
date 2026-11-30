@@ -1162,7 +1162,7 @@ function renderUser(){
     const { code, title } = splitName(j);
     const fill = fillLink(j);
     const fav = isFavorite(j.id);
-    const viewUrl = ['temperature.html', 'cleaning.html', 'cleaning03.html'].includes(j.viewer)
+    const viewUrl = ['temperature.html', 'cleaning.html', 'cleaning03.html', 'cleaning04.html'].includes(j.viewer)
       ? j.viewer
       : (j.viewer === 'culinary_journal.html' ? j.viewer : 'journal.html') + '?id=' + encodeURIComponent(j.id);
 

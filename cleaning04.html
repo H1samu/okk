@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>НАССР-К-04 — Hismar Check</title>
+<script src="auth-guard.js"></script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  font-family: Manrope, system-ui, sans-serif;
+  color: #192737;
+  background: #f4f6fa;
+  --border: #dce3ed;
+  --muted: #4b5d73;
+  --primary: #254d90;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100% - 32px, 850px); margin: 0 auto; padding: 24px 0 32px; }
+a { color: var(--primary); }
+.back { font-weight: 700; text-decoration: none; }
+header { margin: 24px 0; }
+.code { margin: 0 0 6px; color: var(--muted); font-size: .82rem; font-weight: 800; }
+h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2.2rem); line-height: 1.2; }
+.card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.toolbar, .actions { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding: 16px; }
+.toolbar .sheet-link { margin-left: auto; }
+.field { display: grid; gap: 5px; font-size: .84rem; font-weight: 700; }
+select, button, .sheet-link, input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+select, button, .sheet-link { min-height: 42px; padding: 8px 12px; }
+select, input { font-size: 1rem; }
+button, .sheet-link { cursor: pointer; font-size: .875rem; font-weight: 800; }
+.sheet-link { display: inline-flex; align-items: center; color: var(--primary); text-decoration: none; }
+.save { color: #fff; background: var(--primary); border-color: var(--primary); }
+:disabled { opacity: .56; cursor: default; }
+:focus-visible { outline: 2px solid #507bca; outline-offset: 2px; }
+.status { color: var(--muted); font-size: .875rem; margin: 0; padding: 0 16px; }
+.status:not(:empty) { padding-bottom: 12px; }
+.status.error { color: #a22626; }
+.status.success { color: #216347; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.responsible { padding: 0 16px 16px; width: fit-content; max-width: 100%; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }
+col.month { width: 24%; }
+th, td { padding: 6px 4px; border-block-start: 1px solid var(--border); }
+thead { background: #eef2f9; }
+thead th[scope="col"] { font-size: .82rem; }
+tbody th { padding-inline-start: 12px; text-align: left; font-size: .9rem; }
+tbody tr:nth-child(even) { background: #f8fafd; }
+.group-start { border-inline-start: 1px solid var(--border); }
+input { width: min(100%, 60px); min-height: 38px; text-align: center; appearance: textfield; }
+input::-webkit-inner-spin-button { appearance: none; }
+input::placeholder { color: var(--muted); }
+.actions { border-top: 1px solid var(--border); }
+[hidden] { display: none !important; }
+@media (max-width: 450px) {
+  main { width: calc(100% - 20px); }
+  .toolbar, .actions { padding: 12px; }
+  .responsible { padding-inline: 12px; }
+  tbody th { padding-inline-start: 8px; font-size: .8rem; }
+}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="index.html">← Все журналы</a>
+  <header>
+    <p class="code">НАССР-К-04</p>
+    <h1>График и учёт генеральных уборок</h1>
+  </header>
+
+  <section class="card" aria-label="График генеральных уборок">
+    <div class="toolbar">
+      <label class="field">Год
+        <select id="year" disabled><option>—</option></select>
+      </label>
+      <button id="reload" type="button" hidden>Обновить</button>
+      <a class="sheet-link" href="https://docs.google.com/spreadsheets/d/1XInX8PlYyKo8Thn2tFy5pyPQmjOUDNhEUIrICZ7BVsw/edit?gid=0#gid=0"
+         target="_blank" rel="noopener noreferrer">Google Таблица ↗</a>
+    </div>
+    <form id="editor" hidden>
+      <fieldset id="fields">
+        <label class="field responsible">Ответственный
+          <select id="responsible" required></select>
+        </label>
+        <table aria-label="План и факт генеральных уборок">
+          <colgroup><col class="month"></colgroup>
+          <colgroup span="2"></colgroup>
+          <colgroup span="2"></colgroup>
+          <thead>
+            <tr>
+              <th scope="col" rowspan="2">Месяц</th>
+              <th scope="colgroup" colspan="2" class="group-start">Кухня</th>
+              <th scope="colgroup" colspan="2" class="group-start">Зал</th>
+            </tr>
+            <tr>
+              <th scope="col" class="group-start">План</th>
+              <th scope="col">Факт</th>
+              <th scope="col" class="group-start">План</th>
+              <th scope="col">Факт</th>
+            </tr>
+          </thead>
+          <tbody id="months"></tbody>
+        </table>
+        <div class="actions">
+          <button class="save" id="save" type="submit" disabled>Сохранить</button>
+          <button id="cancel" type="button" disabled>Отменить</button>
+        </div>
+      </fieldset>
+    </form>
+    <p class="status" id="status" role="status"></p>
+  </section>
+</main>
+<script>
+(() => {
+  const journalId = 'НАССР-К-04';
+  const hasAccess = () => {
+    const allowed = window.gcheckUser?.allowed;
+    return allowed === '*' || (Array.isArray(allowed) && allowed.includes(journalId));
+  };
+  if (!window.gcheckUser) return;
+  if (!hasAccess()) { location.replace('index.html'); return; }
+  document.addEventListener('gcheck:user', () => {
+    if (!hasAccess()) location.replace('index.html');
+  });
+
+  const get = id => document.getElementById(id);
+  const year = get('year');
+  const responsible = get('responsible');
+  const editor = get('editor');
+  const fields = get('fields');
+  const months = get('months');
+  const save = get('save');
+  const cancel = get('cancel');
+  const reload = get('reload');
+  const status = get('status');
+  const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль',
+    'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const lineNames = ['Кухня, план', 'Кухня, факт', 'Зал, план', 'Зал, факт'];
+  const errors = {
+    invalid: 'Войдите в приложение заново.',
+    expired: 'Сессия истекла. Войдите в приложение заново.',
+    inactive: 'Учётная запись неактивна.',
+    forbidden: 'У вас нет доступа к этому журналу.',
+    year_not_found: 'График на этот год отсутствует.',
+    bad_day: 'Проверьте число месяца.',
+    bad_responsible: 'Выберите ответственного из списка.',
+    conflict: 'Данные изменились в таблице. Отмените изменения и нажмите «Обновить».',
+    busy: 'Журнал занят. Попробуйте ещё раз.',
+    bad_request: 'Сервис журнала пока недоступен.'
+  };
+
+  let data;
+  let inputs = [];
+  let pending = false;
+
+  function show(message, type = '') {
+    status.className = ['status', type].filter(Boolean).join(' ');
+    status.textContent = message;
+  }
+
+  function changedDays() {
+    return inputs.filter(({ input, line, month }) => input.value !== data.days[line][month]);
+  }
+
+  function updateControls() {
+    const dirty = data && (changedDays().length > 0 || responsible.value !== data.responsible);
+    year.disabled = pending || !data || dirty;
+    reload.disabled = pending || dirty;
+    fields.disabled = pending;
+    save.disabled = cancel.disabled = pending || !dirty;
+  }
+
+  function render(next) {
+    data = next;
+    inputs = [];
+    year.replaceChildren(...data.years.map(value => new Option(value, value, false, value === data.year)));
+    const options = data.options.map(name => new Option(name, name));
+    if (!data.options.includes(data.responsible)) {
+      options.unshift(new Option(data.responsible || 'Выберите сотрудника', data.responsible));
+    }
+    responsible.replaceChildren(...options);
+    responsible.value = data.responsible;
+    months.replaceChildren(...monthNames.map((name, month) => {
+      const row = document.createElement('tr');
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = name;
+      row.append(label);
+      lineNames.forEach((lineName, line) => {
+        const cell = row.insertCell();
+        if (line % 2 === 0) cell.className = 'group-start';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.pattern = '[0-9]{1,2}';
+        input.maxLength = 2;
+        input.placeholder = '—';
+        input.setAttribute('aria-label', name + ', ' + lineName);
+        input.value = data.days[line][month];
+        cell.append(input);
+        inputs.push({ input, line, month });
+      });
+      return row;
+    }));
+    editor.hidden = false;
+    reload.hidden = false;
+  }
+
+  async function load(selectedYear) {
+    pending = true;
+    updateControls();
+    show('Загружаем график…');
+    try {
+      render(await window.gcheckRequest('cleaning04', { operation: 'read', year: selectedYear }));
+      show('');
+    } catch (error) {
+      if (data) year.value = data.year;
+      reload.hidden = false;
+      show(errors[error.message] || 'Не удалось загрузить график.', 'error');
+    } finally {
+      pending = false;
+      updateControls();
+    }
+  }
+
+  year.addEventListener('change', () => load(Number(year.value)));
+  reload.addEventListener('click', () => load(data?.year));
+  editor.addEventListener('input', () => {
+    if (status.classList.contains('success')) show('');
+    updateControls();
+  });
+  cancel.addEventListener('click', () => {
+    render(data);
+    updateControls();
+    show('');
+  });
+
+  editor.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (pending || save.disabled) return;
+    const changes = changedDays();
+    for (const { input, line, month } of changes) {
+      const max = new Date(Date.UTC(data.year, month + 1, 0)).getUTCDate();
+      if (input.value === '' ? line % 2 === 0 : Number(input.value) < 1 || Number(input.value) > max) {
+        show(monthNames[month] + '. Введите число от 1 до ' + max + '.', 'error');
+        input.focus();
+        return;
+      }
+    }
+    const params = {
+      operation: 'save',
+      year: data.year,
+      days: changes.map(({ input, line, month }) => ({
+        line, month, day: input.value === '' ? '' : Number(input.value), previous: data.days[line][month]
+      }))
+    };
+    if (responsible.value !== data.responsible) {
+      params.responsible = responsible.value;
+      params.previousResponsible = data.responsible;
+    }
+
+    pending = true;
+    updateControls();
+    show('Сохраняем изменения…');
+    try {
+      render(await window.gcheckRequest('cleaning04', params));
+      show('Изменения сохранены.', 'success');
+    } catch (error) {
+      show(errors[error.message] || 'Не удалось сохранить изменения. Попробуйте ещё раз.', 'error');
+    } finally {
+      pending = false;
+      updateControls();
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

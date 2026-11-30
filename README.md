@@ -61,3 +61,9 @@
 case 'login': return json_(navigationWithBlocks_(login_(req.name, req.pin)));
 case 'verify': return json_(navigationWithBlocks_(verify_(req.token)));
 ```
+
+### НАССР-К-04. График генеральных уборок
+
+1. Добавьте `apps-script/Cleaning04.gs` в проект Apps Script **Hismar. Пользователи**. В массиве `CLEANING04.responsible` задайте список ответственных. Первое имя используется при создании графика.
+2. Добавьте в существующий `switch (req.action)` в `doPost` маршрут `case 'cleaning04': return json_(cleaning04Request_(req));`. Обновите версию существующего развёртывания веб-приложения.
+3. Из редактора запустите `cleaning04InstallSchedule` от аккаунта с правами редактирования журнала. Первый запуск заполняет пустые ячейки плана текущего года и устанавливает ответственного, если он ещё не указан. Ежедневная проверка создаёт новый блок при смене года по часовому поясу таблицы.

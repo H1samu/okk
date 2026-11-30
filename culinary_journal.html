@@ -77,6 +77,13 @@
   .seg button + button{border-left:1px solid var(--border);}
   .seg button:hover{background:var(--bg);}
   .seg button.active{background:var(--accent-soft); color:var(--accent);}
+  .sheet-controls{gap:8px 12px;}
+  .sheet-controls[hidden]{display:none;}
+  .sheet-controls .seg button{height:42px;}
+  .sheet-controls .seg button:focus-visible{outline-offset:-3px;}
+  .sheet-controls select{height:44px; padding:0 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:14px;}
+  .has-sheet-views table.t-table th{white-space:normal; min-width:84px;}
+  .has-sheet-views table.t-table th:first-child{white-space:nowrap;}
   .range{font-size:12px; color:var(--text-muted);}
   .nav{display:inline-flex; align-items:center; gap:8px;}
   .nav .page-num{font-size:13px; font-weight:600; color:var(--text-secondary); min-width:56px; text-align:center;}
@@ -103,6 +110,13 @@
     <div class="head-actions" id="headActions" style="display:none;"></div>
   </header>
 
+  <div class="toolbar sheet-controls" id="sheetControls" hidden>
+    <div class="seg" id="sheetSwitch" role="group" aria-label="Лист журнала"></div>
+    <select id="monthFilter" aria-label="Месяц и год" disabled>
+      <option value="">Все месяцы</option>
+    </select>
+  </div>
+
   <div class="toolbar" id="toolbar" style="display:none;">
     <input type="text" id="tableSearch" placeholder="Поиск по всем столбцам..." autocomplete="off">
     <span class="row-count" id="rowCount"></span>
@@ -120,8 +134,14 @@
   const $ = id => document.getElementById(id);
   const contentEl = $('content'), pagerEl = $('pager'), toolbarEl = $('toolbar');
   const tableSearch = $('tableSearch'), rowCountEl = $('rowCount');
+  const sheetSwitch = $('sheetSwitch'), monthFilter = $('monthFilter');
 
   const journalId = new URLSearchParams(location.search).get('id');
+  const monthNames = [
+    'январь января', 'февраль февраля', 'март марта', 'апрель апреля', 'май мая', 'июнь июня',
+    'июль июля', 'август августа', 'сентябрь сентября', 'октябрь октября', 'ноябрь ноября', 'декабрь декабря'
+  ];
+  const monthLabel = new Intl.DateTimeFormat('ru-RU', { month:'long', year:'numeric', timeZone:'UTC' });
 
   function escapeHtml(s){
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -138,6 +158,7 @@
 
   // ===== Состояние =====
   let journal = null;
+  let activeSheet = null, sheetRequest = null, selectedMonth = '';
   let mode = 'table';        // table | grid
   let grid = [];             // двумерный массив строк (с развёрнутыми объединениями — только для table)
   let rawGrid = [];          // исходные значения
@@ -147,6 +168,13 @@
   let sortCol = null, sortDir = 1, page = 1;
   let pageSize = (() => { try{ const v = parseInt(localStorage.getItem(PAGE_SIZE_KEY), 10); return PAGE_SIZES.includes(v) ? v : 50; }catch(e){ return 50; } })();
   let firstColIsDate = false;
+
+  tableSearch.addEventListener('input', () => { page = 1; drawTable(); });
+  monthFilter.addEventListener('change', () => {
+    selectedMonth = monthFilter.value;
+    page = 1;
+    drawTable();
+  });
 
   // ===== Старт =====
   if(!journalId){
@@ -190,10 +218,53 @@
     renderHeader();
     if(!journal.sheetId){ showError('Для этого журнала не указан sheetId.'); return; }
 
+    const sheets = journal.sheetViews || [];
+    if(sheets.length){
+      $('sheetControls').hidden = false;
+      contentEl.classList.add('has-sheet-views');
+      sheets.forEach(sheet => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = sheet.label;
+        button.addEventListener('click', () => selectSheet(sheet, button));
+        sheetSwitch.append(button);
+      });
+      await selectSheet(sheets[0], sheetSwitch.firstElementChild);
+    } else {
+      await selectSheet(null);
+    }
+  }
+
+  async function selectSheet(sheet, button){
+    sheetRequest?.abort();
+    sheetRequest = new AbortController();
+    const { signal } = sheetRequest;
+    activeSheet = sheet;
+    if(sheet){
+      sheetSwitch.querySelectorAll('button').forEach(item => {
+        item.classList.toggle('active', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
+      const sourceLink = $('sheetLink');
+      if(sourceLink){
+        const url = new URL(journal.sheetUrl);
+        url.searchParams.set('gid', sheet.gid);
+        url.hash = 'gid=' + sheet.gid;
+        sourceLink.href = url.href;
+      }
+      page = 1;
+      sortCol = 0;
+      sortDir = -1;
+      tableSearch.value = '';
+      monthFilter.disabled = true;
+      toolbarEl.style.display = 'none';
+      pagerEl.innerHTML = '';
+      contentEl.innerHTML = '<div class="state-box">Загрузка данных таблицы…</div>';
+    }
     try{
-      await loadSheet();
+      await loadSheet(sheet, signal);
     } catch(err){
-      showError('Не удалось загрузить данные таблицы. Проверьте доступ «по ссылке — Читатель», sheetId и ограничения API-ключа. (' + err.message + ')');
+      if(!signal.aborted) showError('Не удалось загрузить данные таблицы. Проверьте доступ «по ссылке — Читатель», sheetId и ограничения API-ключа. (' + err.message + ')');
     }
   }
 
@@ -208,7 +279,7 @@
     const fav = isFavorite(journal.id);
     $('headActions').innerHTML =
       (fillUrl ? `<a class="btn btn-primary" href="${escapeHtml(fillUrl)}" target="_blank" rel="noopener">✏️ Заполнить</a>` : '') +
-      (journal.sheetUrl ? `<a class="btn" href="${escapeHtml(journal.sheetUrl)}" target="_blank" rel="noopener">📊 Открыть таблицу</a>` : '') +
+      (journal.sheetUrl ? `<a class="btn" id="sheetLink" href="${escapeHtml(journal.sheetUrl)}" target="_blank" rel="noopener">📊 Открыть таблицу</a>` : '') +
       `<button class="btn btn-icon${fav ? ' active' : ''}" id="favBtn" type="button" aria-pressed="${fav}" aria-label="${fav ? 'Убрать из избранного' : 'Добавить в избранное'}">${fav ? '⭐' : '☆'}</button>`;
     $('headActions').style.display = '';
     $('favBtn').addEventListener('click', e => {
@@ -220,33 +291,36 @@
   }
 
   // ===== Загрузка: метаданные (лист, шапка, объединения) + значения =====
-  async function loadSheet(){
+  async function loadSheet(view, signal){
     const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + journal.sheetId;
 
     // 1) метаданные. Лист ищем: явный gid → название → gid из sheetUrl → первый лист
     let meta = null;
     try{
       const fields = 'sheets(properties(sheetId,title,gridProperties(frozenRowCount,frozenColumnCount)),merges)';
-      const mr = await fetch(`${base}?fields=${encodeURIComponent(fields)}&key=${API_KEY}`);
+      const mr = await fetch(`${base}?fields=${encodeURIComponent(fields)}&key=${API_KEY}`, { signal });
       if(mr.ok) meta = await mr.json();
     } catch(e){}
+    signal.throwIfAborted();
 
-    let sheet = null, title = journal.sheetName || '';
+    let sheet = null, title = view?.sheetName || journal.sheetName || '';
     if(meta && meta.sheets && meta.sheets.length){
       const list = meta.sheets;
       const urlGid = ((journal.sheetUrl || '').match(/[#&?]gid=(\d+)/) || [])[1];
-      if(journal.gid !== undefined && journal.gid !== '') sheet = list.find(s => String(s.properties.sheetId) === String(journal.gid));
-      if(!sheet && journal.sheetName) sheet = list.find(s => s.properties.title === journal.sheetName);
-      if(!sheet && urlGid !== undefined) sheet = list.find(s => String(s.properties.sheetId) === urlGid);
-      if(!sheet) sheet = list[0];
-      title = sheet.properties.title;
+      const gid = view?.gid ?? journal.gid;
+      if(gid !== undefined && gid !== '') sheet = list.find(s => String(s.properties.sheetId) === String(gid));
+      if(!sheet && title) sheet = list.find(s => s.properties.title === title);
+      if(!view && !sheet && urlGid !== undefined) sheet = list.find(s => String(s.properties.sheetId) === urlGid);
+      if(!view && !sheet) sheet = list[0];
+      if(sheet) title = sheet.properties.title;
     }
     if(!title) throw new Error('не удалось определить лист');
 
     const q = "'" + title.replace(/'/g, "''") + "'";
-    const vr = await fetch(`${base}/values/${encodeURIComponent(q)}?key=${API_KEY}`);
+    const vr = await fetch(`${base}/values/${encodeURIComponent(q)}?key=${API_KEY}`, { signal });
     if(!vr.ok) throw new Error('http ' + vr.status);
     const values = (await vr.json()).values || [];
+    signal.throwIfAborted();
     if(values.length === 0){ contentEl.innerHTML = '<div class="state-box">В этом журнале пока нет записей.</div>'; return; }
 
     // 2) сетка
@@ -265,7 +339,7 @@
     frozenCols = journal.frozenCols !== undefined ? +journal.frozenCols : (gp.frozenColumnCount || 0);
 
     // 3) режим: из JSON, иначе авто (многострочная шапка или объединения → grid)
-    mode = journal.view === 'table' || journal.view === 'grid'
+    mode = view ? 'table' : journal.view === 'table' || journal.view === 'grid'
       ? journal.view
       : ((headerRows > 1 || merges.length) ? 'grid' : 'table');
 
@@ -353,7 +427,7 @@
     });
 
     tableRows = grid.slice(headerRows)
-      .map((cells, idx) => ({ cells, idx }))
+      .map((cells, idx) => ({ cells, idx, month: activeSheet ? getMonth(cells[0]) : '' }))
       .filter(r => r.cells.some(c => c.trim() !== ''));
 
     if(tableRows.length === 0){ contentEl.innerHTML = '<div class="state-box">В этом журнале пока нет записей.</div>'; return; }
@@ -363,9 +437,30 @@
     firstColIsDate = nonEmpty.length > 0 && dated / nonEmpty.length >= 0.8;
     if(firstColIsDate){ sortCol = 0; sortDir = -1; }
 
+    if(activeSheet) renderMonthFilter();
     toolbarEl.style.display = '';
-    tableSearch.addEventListener('input', () => { page = 1; drawTable(); });
     drawTable();
+  }
+
+  function getMonth(value){
+    const text = value.trim().toLowerCase();
+    const numeric = text.match(/^(?:\d{1,2}\.)?(\d{1,2})\.(\d{4})(?:\s*г\.?|\s+\d{1,2}:\d{2}(?::\d{2})?)?$/);
+    const named = text.match(/^([а-яё]+)[.\s]+(\d{4})(?:\s*г\.?)?$/);
+    const month = numeric ? +numeric[1] : named ? monthNames.findIndex(names => names.split(' ').includes(named[1])) + 1 : 0;
+    if(month < 1 || month > 12) return '';
+    return (numeric || named)[2] + '-' + String(month).padStart(2, '0');
+  }
+
+  function renderMonthFilter(){
+    const months = new Set(tableRows.map(row => row.month).filter(Boolean));
+    if(selectedMonth) months.add(selectedMonth);
+    monthFilter.replaceChildren(new Option('Все месяцы', ''));
+    [...months].sort().reverse().forEach(month => {
+      const label = monthLabel.format(new Date(month + '-01T00:00:00Z'));
+      monthFilter.add(new Option(label, month));
+    });
+    monthFilter.value = selectedMonth;
+    monthFilter.disabled = months.size === 0;
   }
 
   function parseRuDate(str){
@@ -388,10 +483,12 @@
   function getViewRows(){
     const query = tableSearch.value.trim().toLowerCase();
     let rows = tableRows;
+    if(activeSheet && selectedMonth) rows = rows.filter(r => r.month === selectedMonth);
     if(query) rows = rows.filter(r => r.cells.some(c => c.toLowerCase().includes(query)));
     if(sortCol !== null){
       rows = rows.slice().sort((a, b) => {
-        const cmp = compareCells(a.cells[sortCol], b.cells[sortCol]);
+        const byMonth = activeSheet && sortCol === 0 && a.month && b.month ? a.month.localeCompare(b.month) : 0;
+        const cmp = byMonth || compareCells(a.cells[sortCol], b.cells[sortCol]);
         return (cmp * sortDir) || ((a.idx - b.idx) * sortDir);
       });
     } else {
@@ -409,7 +506,7 @@
     const slice = rows.slice(start, start + pageSize);
 
     const query = tableSearch.value.trim();
-    rowCountEl.textContent = query ? `Найдено: ${total} из ${tableRows.length}` : `Записей: ${tableRows.length}`;
+    rowCountEl.textContent = query || (activeSheet && selectedMonth) ? `Найдено: ${total} из ${tableRows.length}` : `Записей: ${total}`;
 
     if(total === 0){ contentEl.innerHTML = '<div class="state-box">Ничего не найдено.</div>'; pagerEl.innerHTML = ''; return; }
 

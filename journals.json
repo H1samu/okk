@@ -1514,6 +1514,10 @@
     "sheetId": "1zdBQKNAq6jAlF4IzeXmChKbLrNMZxqsvPrWPZv_i4A8",
     "sheetName": "Ежемесячный подсчет часов",
     "sheetUrl": "https://docs.google.com/spreadsheets/d/1zdBQKNAq6jAlF4IzeXmChKbLrNMZxqsvPrWPZv_i4A8/edit?gid=0#gid=0",
+    "sheetViews": [
+      { "label": "Ежемесячный подсчет", "sheetName": "Ежемесячный подсчет часов", "gid": 0 },
+      { "label": "Ежедневный подсчет", "sheetName": "Ежедневный подсчет часов", "gid": 1250622674 }
+    ],
     "formUrl": "",
     "formUrlEdit": "",
     "qrDriveId": "",

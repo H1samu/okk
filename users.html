@@ -70,6 +70,9 @@
   .message:empty{display:none;}
   .message.error{color:var(--danger);}
   .actions{display:flex;gap:8px;}
+  .status-action{display:inline-grid;place-items:center;}
+  .status-action > span{grid-area:1 / 1;}
+  .status-action-width{visibility:hidden;}
 
   .toolbar{display:flex; align-items:center; gap:12px; margin:18px 0 12px; flex-wrap:wrap;}
   .search-box{position:relative; flex:1; min-width:200px;}
@@ -265,13 +268,15 @@
         title + '<span class="sort-arrow" aria-hidden="true">' + arrow + '</span></button></th>';
     }).join('');
 
+    const deactivateLabel = 'Деактивировать';
     const rows = visibleUsers.map((user, index) => {
       const active = user.status === statuses[0];
-      const label = active ? 'Деактивировать' : 'Активировать';
+      const label = active ? deactivateLabel : 'Активировать';
       return '<tr><td class="name">' + highlight(user.name, query) +
         '</td><td class="pin">' + escapeHtml(user.pin || '—') + '</td><td>' + highlight(user.position, query) +
         '</td><td>' + escapeHtml(user.status || '—') + '</td><td><div class="actions">' +
-        '<button type="button" class="action button-small" data-row="' + index + '" data-operation="setStatus">' + label + '</button>' +
+        '<button type="button" class="action button-small status-action" data-row="' + index + '" data-operation="setStatus">' +
+          '<span>' + label + '</span><span class="status-action-width" aria-hidden="true">' + deactivateLabel + '</span></button>' +
         '<button type="button" class="action button-small" data-row="' + index + '" data-operation="generatePin">Сгенерировать PIN-код</button>' +
         '</div></td></tr>';
     }).join('');

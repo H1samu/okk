@@ -101,8 +101,6 @@ select { width: 100%; min-height: 42px; padding: 0 12px; font-size: 13px; }
 .status.error { color: var(--danger); }
 .status.success { color: var(--success); }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.panel-head { padding: 16px; }
-.responsible { width: fit-content; max-width: 100%; }
 table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; text-align: center; }
 col.month { width: 24%; }
 th, td { padding: 6px; border-top: 1px solid var(--border); border-right: 1px solid var(--border); }
@@ -110,6 +108,10 @@ tr > :last-child { border-right: 0; }
 thead th { padding: 8px 4px; background: var(--soft); }
 tbody th { padding-left: 12px; background: #fbfaf7; text-align: left; }
 tbody tr:hover td { background: #fbfaf7; }
+.responsible-row { background: #fbfaf7; text-align: left; }
+.responsible-row th, .responsible-row td { padding: 8px 12px; }
+.responsible-row label { overflow-wrap: anywhere; }
+.responsible-row select { width: min(100%, 240px); min-height: 38px; }
 input { width: min(100%, 64px); min-height: 36px; padding: 4px; font-size: 16px; text-align: center; }
 input::placeholder { color: var(--secondary); }
 .actions { padding: 12px 16px; border-top: 1px solid var(--border); }
@@ -121,11 +123,13 @@ input::placeholder { color: var(--secondary); }
   .toolbar .field { flex-basis: 100%; }
   .toolbar .sheet-link { margin-left: 0; }
   .field { min-width: 0; }
-  .responsible { width: 100%; }
-  .panel-head, .actions { padding: 12px; }
+  .actions { padding: 12px; }
   table { font-size: 12px; }
   td { padding: 4px; }
   tbody th { padding-left: 6px; }
+  col.month { width: max(24%, 102px); }
+  .responsible-row th, .responsible-row td { padding: 6px; }
+  .responsible-row label { font-size: 11px; }
 }
 </style>
 </head>
@@ -149,12 +153,6 @@ input::placeholder { color: var(--secondary); }
   <p class="status" id="status" role="status"></p>
   <form class="panel" id="editor" aria-label="График генеральных уборок" hidden>
     <fieldset id="fields">
-      <div class="panel-head">
-        <div class="field responsible">
-          <label for="responsible">Ответственный</label>
-          <select id="responsible" required></select>
-        </div>
-      </div>
       <table aria-label="План и факт генеральных уборок">
         <colgroup><col class="month"></colgroup>
         <colgroup span="2"></colgroup>
@@ -173,6 +171,12 @@ input::placeholder { color: var(--secondary); }
           </tr>
         </thead>
         <tbody id="months"></tbody>
+        <tfoot>
+          <tr class="responsible-row">
+            <th scope="row"><label for="responsible">Ответственный</label></th>
+            <td colspan="4"><select id="responsible" required></select></td>
+          </tr>
+        </tfoot>
       </table>
       <div class="actions">
         <button class="btn primary" id="save" type="submit" disabled>Сохранить</button>

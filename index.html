@@ -220,13 +220,12 @@
   .quick-row{
     display:flex;
     flex-wrap:wrap;
-    justify-content:center;
+    justify-content:flex-start;
     gap:10px;
     max-width:1060px;
     margin:22px auto 0;
   }
   .quick-row > .tile{flex:0 1 calc((100% - 30px)/4);}
-  .quick-row.single-item{justify-content:center;}
   .search-row[hidden]{display:none;}
   .tile{
     --tile-icon-bg:var(--accent-soft);
@@ -963,7 +962,6 @@ function renderUser(){
     availableTiles = blockTiles.filter(tile => allowed.has(tile.dataset.block));
     const quickTiles = new Set(availableTiles.slice(0, 3));
     blockTiles.forEach(tile => { tile.hidden = !quickTiles.has(tile); });
-    quickRow.classList.toggle('single-item', quickTiles.size === 1);
     quickRow.hidden = availableTiles.length === 0;
     applyJournalAccessVisibility();
     moreModules.hidden = availableTiles.length <= 3;

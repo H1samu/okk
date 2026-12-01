@@ -4,7 +4,7 @@
 <script src="auth-guard.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Пользователи системы — Hismar Check</title>
+<title>Управление системой — Hismar Check</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3a5a52">
 <link rel="icon" href="icon-192.png">
@@ -115,6 +115,30 @@
   td.name{color:var(--text); font-weight:500;}
   td.pin{font-variant-numeric:tabular-nums; letter-spacing:2px;}
   mark{background:#fde68a; color:inherit; border-radius:3px;}
+  
+  .tabs{display:flex;gap:8px;overflow-x:auto;margin:18px 0 20px;padding:3px 1px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;min-height:42px;padding:0 16px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-secondary);font:600 13px 'Manrope',Arial,sans-serif;cursor:pointer}
+  .tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .panel[hidden]{display:none}
+  .matrix-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 12px}
+  .matrix-toolbar .search-box{flex:1;min-width:180px}
+  .matrix-scroll{overflow:auto;max-height:68vh;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);overscroll-behavior:contain}
+  .matrix{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:12px;white-space:normal}
+  .matrix th,.matrix td{min-width:76px;max-width:145px;padding:8px 9px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);text-align:center;vertical-align:middle}
+  .matrix thead th{position:sticky;top:0;z-index:3;background:var(--accent-soft);font-weight:700;min-width:90px}
+  .matrix th:first-child,.matrix td:first-child{position:sticky;left:0;z-index:2;min-width:155px;max-width:220px;text-align:left;background:var(--surface);font-weight:600}
+  .matrix thead th:first-child{z-index:4;background:var(--accent-soft)}
+  .matrix td:last-child,.matrix th:last-child{border-right:0}
+  .matrix tr:last-child td{border-bottom:0}
+  .matrix .permission{display:inline-grid;place-items:center;width:34px;height:34px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--text-muted);cursor:pointer;font-size:16px}
+  .matrix .permission[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+  .matrix .permission:disabled{opacity:.5;cursor:wait}
+  .matrix-empty{padding:35px;text-align:center;color:var(--text-muted)}
+  .matrix-count{font-size:12px;color:var(--text-muted)}
+  .matrix-hint{font-size:12px;color:var(--text-muted);margin:8px 0}
+  @media(max-width:600px){.tabs{margin:14px 0}.matrix th:first-child,.matrix td:first-child{min-width:130px;max-width:150px}.matrix th,.matrix td{min-width:62px;padding:7px 6px}}
+
 </style>
 </head>
 <body>
@@ -123,11 +147,20 @@
   <a class="back-link" href="index.html">← На главную</a>
 
   <header>
-    <h1>Пользователи системы</h1>
+    <h1>Управление системой</h1>
     <div class="ext-links" id="sheetLink" hidden>
-      <a href="https://docs.google.com/spreadsheets/d/1HwSWknOgkaHRKmDuJGH7jo6E5eUy1KKm4KYe5DErZbE/edit?gid=0#gid=0" target="_blank" rel="noopener">Открыть в Google Таблицах</a>
+      <a href="https://docs.google.com/spreadsheets/d/1HwSWknOgkaHRKmDuJGH7jo6E5eUy1KKm4KYe5DErZbE/edit?gid=0#gid=0" target="_blank" rel="noopener">Открыть таблицу управления</a>
     </div>
   </header>
+
+  
+  <nav class="tabs" aria-label="Разделы управления">
+    <button class="tab" type="button" data-tab="users" aria-selected="true">Пользователи</button>
+    <button class="tab" type="button" data-tab="journals" aria-selected="false">Должности и права</button>
+    <button class="tab" type="button" data-tab="blocks" aria-selected="false">Доступ к блокам</button>
+  </nav>
+  <p class="message" id="message" role="status"></p>
+  <section class="panel" id="usersPanel">
 
   <form id="createForm" hidden>
     <fieldset class="form" id="createFields" disabled>
@@ -158,9 +191,19 @@
     <button class="action" type="button" id="refresh" hidden>Обновить список</button>
   </div>
 
-  <p class="message" id="message" role="status"></p>
   <div class="row-count" id="rowCount"></div>
   <div id="content"><div class="state-box">Загружаем пользователей…</div></div>
+  </section>
+  <section class="panel" id="journalsPanel" hidden>
+    <div class="matrix-toolbar"><div class="search-box"><input id="journalMatrixSearch" type="search" placeholder="Поиск по ID журнала" aria-label="Поиск по ID журнала"></div><button class="action primary" type="button" id="addJournal">Добавить журнал</button></div>
+    <p class="matrix-hint">Новые ID: НАССР-Ж-67, НАССР-Ч-30, НАССР-К-12 или собственное название. Доступы изначально выключены.</p>
+    <p class="matrix-count" id="journalMatrixCount"></p><div id="journalMatrix"></div>
+  </section>
+  <section class="panel" id="blocksPanel" hidden>
+    <div class="matrix-toolbar"><div class="search-box"><input id="blockMatrixSearch" type="search" placeholder="Поиск по названию блока" aria-label="Поиск по названию блока"></div><button class="action primary" type="button" id="addBlock">Добавить блок</button></div>
+    <p class="matrix-hint">Добавляйте названия блоков приложения. Для новой строки все доступы будут выключены.</p>
+    <p class="matrix-count" id="blockMatrixCount"></p><div id="blockMatrix"></div>
+  </section>
 </main>
 
 <script>
@@ -175,6 +218,10 @@
   const fields = document.getElementById('createFields');
 
   let users = [];
+  let positions = [];
+  let journalItems = [];
+  let blockItems = [];
+  let activeTab = 'users';
   let visibleUsers = [];
   let statuses = [];
   let sortKey = 'name';
@@ -221,6 +268,14 @@
       invalid_status: 'Выберите статус из списка.',
       user_changed: 'Данные пользователя изменились. Обновите список и повторите действие.',
       pin_exhausted: 'Свободные четырёхзначные PIN-коды закончились.',
+      invalid_item: 'Введите название длиной до 150 символов.',
+      duplicate_item: 'Такой элемент уже существует.',
+      invalid_position_name: 'Введите название должности длиной до 100 символов.',
+      duplicate_position: 'Такая должность уже существует.',
+      too_many_positions: 'Достигнут лимит должностей (25 столбцов матрицы).',
+      position_schema_mismatch: 'Структура матриц должностей различается. Сначала проверьте таблицу.',
+      position_not_found: 'Должность не найдена. Обновите страницу.',
+      item_not_found: 'Элемент не найден. Обновите страницу.',
       busy: 'Таблица сейчас обновляется. Повторите действие через несколько секунд.'
     };
     showMessage(Object.hasOwn(messages, code) ? messages[code] : fallback, true);
@@ -232,6 +287,8 @@
     refresh.disabled = value;
     search.disabled = value;
     content.querySelectorAll('button').forEach(button => { button.disabled = value; });
+    document.querySelectorAll('.matrix .permission').forEach(button => { button.disabled = value; });
+    ['addJournal','addBlock','addJournalPosition','addBlockPosition'].forEach(id=>{const button=document.getElementById(id);if(button)button.disabled=value;});
   }
 
   function escapeHtml(value){
@@ -295,6 +352,11 @@
       if(!checkAccess()) return;
       users = data.users;
       statuses = data.statuses;
+      positions = data.positions || [];
+      journalItems = data.journals || [];
+      blockItems = data.blocks || [];
+      renderMatrix('journals');
+      renderMatrix('blocks');
       const position = form.elements.position;
       const selectedPosition = position.value;
       position.replaceChildren(new Option('Выберите должность', ''), ...data.positions.map(value => new Option(value, value)));
@@ -360,6 +422,108 @@
     }, success);
   }
 
+  
+  function switchTab(tab){
+    activeTab = tab;
+    document.querySelectorAll('.tab').forEach(button => button.setAttribute('aria-selected', String(button.dataset.tab === tab)));
+    document.getElementById('usersPanel').hidden = tab !== 'users';
+    document.getElementById('journalsPanel').hidden = tab !== 'journals';
+    document.getElementById('blocksPanel').hidden = tab !== 'blocks';
+    rowCount.hidden = tab !== 'users';
+    document.querySelector('.toolbar').hidden = tab !== 'users';
+    message.textContent = '';
+  }
+
+  function renderMatrix(kind){
+    const isJournal = kind === 'journals';
+    const items = isJournal ? journalItems : blockItems;
+    const searchInput = document.getElementById(isJournal ? 'journalMatrixSearch' : 'blockMatrixSearch');
+    const host = document.getElementById(isJournal ? 'journalMatrix' : 'blockMatrix');
+    const count = document.getElementById(isJournal ? 'journalMatrixCount' : 'blockMatrixCount');
+    const query = searchInput.value.trim().toLocaleLowerCase('ru');
+    const filtered = items.filter(item => item.name.toLocaleLowerCase('ru').includes(query));
+    count.textContent = query ? 'Найдено: ' + filtered.length + ' из ' + items.length : 'Всего: ' + items.length;
+    if(!filtered.length){host.innerHTML='<div class="matrix-empty">Ничего не найдено.</div>';return;}
+    const head = positions.map(position => '<th scope="col">' + escapeHtml(position) + '</th>').join('');
+    const rows = filtered.map(item => '<tr><td>' + escapeHtml(item.name) + '</td>' + positions.map((position,index) => {
+      const allowed = item.access[index] === true;
+      return '<td><button class="permission" type="button" data-matrix="' + kind + '" data-item="' + escapeHtml(item.name) + '" data-position="' + escapeHtml(position) + '" aria-pressed="' + allowed + '" aria-label="' + (allowed ? 'Запретить' : 'Разрешить') + ': ' + escapeHtml(position) + '" title="' + escapeHtml(position) + '" ' + (busy ? 'disabled' : '') + '>' + (allowed ? '✓' : '—') + '</button></td>';
+    }).join('') + '</tr>').join('');
+    host.innerHTML='<div class="matrix-scroll" tabindex="0" role="region" aria-label="' + (isJournal ? 'Права на журналы' : 'Доступ к блокам') + '"><table class="matrix"><thead><tr><th>' + (isJournal ? 'ID журнала' : 'Название блока') + '</th>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  async function addMatrixItem(kind){
+    if(busy) return;
+    const isJournal = kind === 'journals';
+    const example = isJournal ? 'НАССР-Ж-67, НАССР-Ч-30, НАССР-К-12 или свое название' : 'Название блока приложения';
+    const name = window.prompt('Введите ' + (isJournal ? 'ID журнала' : 'название блока') + '\nНапример: ' + example);
+    if(name === null) return;
+    const clean = name.trim();
+    if(!clean) return showMessage('Название не может быть пустым.', true);
+    setBusy(true); showMessage('Добавляем…');
+    try{
+      const data = await request(isJournal ? 'addJournal' : 'addBlock', {name:clean});
+      if(!data.ok) throw new Error(data.error || 'save_failed');
+      if(isJournal) journalItems.push({name:data.name,access:positions.map(()=>false)});
+      else blockItems.push({name:data.name,access:positions.map(()=>false)});
+      renderMatrix(kind); showMessage('Добавлено: ' + data.name);
+    }catch(error){reportError(error,'Не удалось добавить элемент.');}
+    finally{setBusy(false);renderMatrix(kind);}
+  }
+
+  async function addPosition(){
+    if(busy) return;
+    const name = window.prompt('Введите название новой должности');
+    if(name === null) return;
+    if(!name.trim()) return showMessage('Название должности не может быть пустым.',true);
+    setBusy(true); showMessage('Добавляем должность в обе матрицы…');
+    try{
+      const data = await request('addPosition',{name:name.trim()});
+      if(!data.ok) throw new Error(data.error || 'save_failed');
+      positions.push(data.name);
+      journalItems.forEach(item=>item.access.push(false));
+      blockItems.forEach(item=>item.access.push(false));
+      const position = form.elements.position;
+      position.add(new Option(data.name,data.name));
+      renderMatrix('journals');renderMatrix('blocks');showMessage('Должность добавлена в обе матрицы.');
+    }catch(error){reportError(error,'Не удалось добавить должность.');}
+    finally{setBusy(false);renderMatrix('journals');renderMatrix('blocks');}
+  }
+
+  async function togglePermission(button){
+    if(busy) return;
+    const kind=button.dataset.matrix, item=button.dataset.item, position=button.dataset.position;
+    const items=kind==='journals'?journalItems:blockItems;
+    const row=items.find(value=>value.name===item);
+    const index=positions.indexOf(position);
+    if(!row || index<0) return;
+    const allowed=!row.access[index];
+    button.disabled=true;
+    try{
+      const result=await request('setPermission',{matrix:kind,item,position,allowed});
+      if(!result.ok) throw new Error(result.error||'save_failed');
+      row.access[index]=allowed;
+      button.setAttribute('aria-pressed',String(allowed));
+      button.textContent=allowed?'✓':'—';
+      button.setAttribute('aria-label',(allowed?'Запретить':'Разрешить')+': '+position);
+      button.title=position;
+      showMessage('Доступ обновлён.');
+    }catch(error){reportError(error,'Не удалось изменить доступ. Обновите страницу.');button.disabled=false;}
+  }
+
+  document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>switchTab(button.dataset.tab)));
+  document.getElementById('addJournal').addEventListener('click',()=>addMatrixItem('journals'));
+  document.getElementById('addBlock').addEventListener('click',()=>addMatrixItem('blocks'));
+  document.getElementById('journalMatrixSearch').addEventListener('input',()=>renderMatrix('journals'));
+  document.getElementById('blockMatrixSearch').addEventListener('input',()=>renderMatrix('blocks'));
+  document.getElementById('journalMatrix').addEventListener('click',event=>{const button=event.target.closest('.permission');if(button)togglePermission(button);});
+  document.getElementById('blockMatrix').addEventListener('click',event=>{const button=event.target.closest('.permission');if(button)togglePermission(button);});
+  document.querySelector('.matrix-toolbar #addJournal').insertAdjacentHTML('afterend','<button class="action button-small" type="button" id="addJournalPosition">Добавить должность</button>');
+  document.querySelector('#blocksPanel .matrix-toolbar #addBlock').insertAdjacentHTML('afterend','<button class="action button-small" type="button" id="addBlockPosition">Добавить должность</button>');
+  document.getElementById('addJournalPosition').addEventListener('click',addPosition);
+  document.getElementById('addBlockPosition').addEventListener('click',addPosition);
+
+
   form.addEventListener('submit', event => {
     event.preventDefault();
     const params = Object.fromEntries(new FormData(form));
@@ -387,6 +551,7 @@
   search.addEventListener('input', draw);
   refresh.addEventListener('click', load);
   document.addEventListener('gcheck:user', checkAccess);
+  switchTab('users');
   load();
 </script>
 </body>

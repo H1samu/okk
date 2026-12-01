@@ -456,7 +456,7 @@
     if(busy) return;
     const isJournal = kind === 'journals';
     const example = isJournal ? 'НАССР-Ж-67, НАССР-Ч-30, НАССР-К-12 или свое название' : 'Название блока приложения';
-    const name = window.prompt('Введите ' + (isJournal ? 'ID журнала' : 'название блока') + '\\nНапример: ' + example);
+    const name = window.prompt('Введите ' + (isJournal ? 'ID журнала' : 'название блока') + '\nНапример: ' + example);
     if(name === null) return;
     const clean = name.trim();
     if(!clean) return showMessage('Название не может быть пустым.', true);

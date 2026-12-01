@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<script src="auth-guard.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Журнал — Hismar Check</title>
+<script src="favorites.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3a5a52">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f5f1; --surface:#ffffff; --border:#e4e2d9; --border-strong:#c9c6b8;
+    --text:#20201c; --text-secondary:#6b6a61; --text-muted:#98968a;
+    --accent:#3a5a52; --accent-soft:#e8efec; --danger:#9c3b34; --danger-soft:#fbebe9;
+    --radius:12px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--bg); color:var(--text); font-family:'Manrope', Arial, sans-serif; -webkit-font-smoothing:antialiased;}
+  button{font-family:inherit;}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .wrap{max-width:1200px; margin:0 auto; padding:24px 20px 60px;}
+  .back-link{display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text-secondary); text-decoration:none; margin-bottom:20px; padding:6px 0;}
+  .back-link:hover{color:var(--accent);}
+  header{margin-bottom:20px;}
+  .j-code{font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:4px;}
+  h1{font-size:22px; font-weight:700; line-height:1.3; margin:0 0 10px;}
+  .tag-row{display:flex; gap:6px; flex-wrap:wrap;}
+  .tag-row span{font-size:12px; color:var(--text-secondary); background:var(--accent-soft); border-radius:999px; padding:3px 10px;}
+  .head-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;}
+  .btn{display:inline-flex; align-items:center; justify-content:center; gap:6px; height:44px; padding:0 18px; border-radius:10px; font-size:14px; font-weight:600; text-decoration:none; cursor:pointer; border:1px solid var(--border-strong); background:var(--surface); color:var(--text); transition:border-color .15s ease, opacity .15s ease, transform .1s ease;}
+  .btn:hover:not(:disabled){border-color:var(--accent);}
+  .btn:active:not(:disabled){transform:scale(0.97);}
+  .btn:disabled{opacity:0.5; cursor:default;}
+  .btn-primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .btn-primary:hover:not(:disabled){opacity:0.92;}
+  .btn-icon{width:44px; padding:0; flex-shrink:0; font-size:18px;}
+  .btn-icon.active{background:#fdf7e3; border-color:#ecdca0;}
+
+  .state-box{text-align:center; padding:50px 20px; color:var(--text-muted); font-size:14px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);}
+  .state-box.error{color:var(--danger); background:var(--danger-soft); border-color:transparent;}
+
+  .toolbar{display:flex; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap;}
+  .toolbar input{flex:1; min-width:200px; height:44px; padding:0 14px; border:1px solid var(--border-strong); border-radius:10px; font-size:14px; font-family:inherit; background:var(--surface); color:var(--text);}
+  .toolbar input:focus{outline:2px solid var(--accent); outline-offset:1px;}
+  .row-count{font-size:12px; color:var(--text-muted); white-space:nowrap;}
+
+  .table-scroll{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:auto; max-width:100%; max-height:70vh;}
+  table{border-collapse:separate; border-spacing:0; font-size:13px; min-width:100%;}
+  thead th{position:sticky; top:0; z-index:3; background:var(--accent-soft); color:var(--text); text-align:left; padding:10px 14px; font-weight:600; border-bottom:1px solid var(--border-strong);}
+  /* режим «таблица» */
+  table.t-table{width:100%; white-space:nowrap;}
+  table.t-table thead th{border-right:none;}
+  table.t-table tbody td{padding:9px 14px; border-bottom:1px solid var(--border); color:var(--text-secondary); max-width:320px; overflow:hidden; text-overflow:ellipsis;}
+  table.t-table tbody tr:last-child td{border-bottom:none;}
+  table.t-table tbody tr:hover td{background:#fbfaf7;}
+  th.sortable{cursor:pointer; user-select:none;}
+  th.sortable:hover{background:#dfe9e5;}
+  th .sort-arrow{display:inline-block; margin-left:4px; color:var(--text-muted); font-size:11px;}
+  th.sort-active .sort-arrow{color:var(--accent);}
+
+  .pager{display:flex; align-items:center; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin-top:12px;}
+  .size-switch{display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted);}
+  .seg{display:inline-flex; border:1px solid var(--border-strong); border-radius:999px; overflow:hidden; background:var(--surface);}
+  .seg button{height:36px; min-width:48px; padding:0 12px; border:none; background:none; font-size:13px; font-weight:600; color:var(--text-secondary); cursor:pointer;}
+  .seg button + button{border-left:1px solid var(--border);}
+  .seg button:hover{background:var(--bg);}
+  .seg button.active{background:var(--accent-soft); color:var(--accent);}
+  .sheet-controls{gap:8px 12px;}
+  .sheet-controls[hidden]{display:none;}
+  .sheet-controls select{height:44px; padding:0 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:14px;}
+  .period-controls{display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap;}
+  .period-controls[hidden], .period-error[hidden]{display:none;}
+  .period-controls label{display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text-secondary);}
+  .period-controls input{min-width:0; width:140px; padding:0 8px; flex:none;}
+  .period-error{margin:0 0 12px; color:var(--danger); font-size:13px;}
+  .wrap-cell{width:clamp(128px,18vw,200px); white-space:pre-wrap; overflow-wrap:anywhere;}
+  table.t-table th.wrap-column{white-space:normal; overflow-wrap:anywhere;}
+  table.t-table tbody td.wrap-column{vertical-align:top;}
+  .range{font-size:12px; color:var(--text-muted);}
+  .nav{display:inline-flex; align-items:center; gap:8px;}
+  .nav .page-num{font-size:13px; font-weight:600; color:var(--text-secondary); min-width:56px; text-align:center;}
+  .nav .btn-icon{font-size:20px; line-height:1;}
+  @media (max-width:600px){
+    .pager{flex-direction:column; align-items:stretch;}
+    .pager .lower{display:flex; align-items:center; justify-content:space-between; gap:12px;}
+    .toolbar .row-count{width:100%;}
+  }
+  @media (min-width:601px){
+    .pager .lower{display:flex; align-items:center; gap:16px; flex:1; justify-content:space-between;}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <a class="back-link" href="index.html">← Все журналы</a>
+
+  <header>
+    <div class="j-code" id="journalCode"></div>
+    <h1 id="journalTitle">Загрузка…</h1>
+    <div class="tag-row" id="journalTags"></div>
+    <div class="head-actions" id="headActions" style="display:none;"></div>
+  </header>
+
+  <div class="toolbar sheet-controls" id="sheetControls" hidden>
+    <select id="monthFilter" aria-label="Месяц и год" disabled>
+      <option value="">Все месяцы</option>
+    </select>
+    <div class="period-controls" id="periodControls" role="group" aria-label="Произвольный период" hidden>
+      <label>С <input type="date" id="dateFrom" aria-label="Дата начала"></label>
+      <label>По <input type="date" id="dateTo" aria-label="Дата окончания"></label>
+      <button class="btn" type="button" id="clearDates">Сбросить даты</button>
+    </div>
+  </div>
+
+  <p class="period-error" id="periodError" role="alert" hidden>Дата окончания должна быть не раньше даты начала.</p>
+  <div class="toolbar" id="toolbar" style="display:none;">
+    <input type="search" id="tableSearch" aria-label="Поиск по всем столбцам" placeholder="Поиск по всем столбцам..." autocomplete="off">
+    <span class="row-count" id="rowCount"></span>
+  </div>
+
+  <div id="content"><div class="state-box" id="stateBox">Загрузка данных таблицы…</div></div>
+  <div id="pager"></div>
+</div>
+
+<script>
+  const PAGE_SIZE_KEY = 'gcheck_culinary_page_size';
+  const PAGE_SIZES = [25, 50, 100];
+
+  const $ = id => document.getElementById(id);
+  const contentEl = $('content'), pagerEl = $('pager'), toolbarEl = $('toolbar');
+  const tableSearch = $('tableSearch'), rowCountEl = $('rowCount');
+  const monthFilter = $('monthFilter');
+  const dateFrom = $('dateFrom'), dateTo = $('dateTo'), periodError = $('periodError');
+
+  const journalId = 'НАССР-К-11';
+  const monthLabel = new Intl.DateTimeFormat('ru-RU', { month:'long', year:'numeric', timeZone:'UTC' });
+
+  function escapeHtml(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function showError(msg){
+    contentEl.innerHTML = '<div class="state-box error">' + escapeHtml(msg) + '</div>';
+    pagerEl.innerHTML = '';
+  }
+  function splitName(j){
+    const full = j.name || '';
+    if(j.id && full.startsWith(j.id)) return { code:j.id, title: full.slice(j.id.length).trim() || full };
+    return { code:j.id || '', title: full };
+  }
+
+  // ===== Состояние =====
+  let journal = null;
+  let selectedMonth = '';
+  let tableHeader = [], tableRows = [];
+  let sortCol = null, sortDir = 1, page = 1;
+  let pageSize = (() => { try{ const v = parseInt(localStorage.getItem(PAGE_SIZE_KEY), 10); return PAGE_SIZES.includes(v) ? v : 50; }catch(e){ return 50; } })();
+
+  tableSearch.addEventListener('input', () => { page = 1; drawTable(); });
+  monthFilter.addEventListener('change', () => {
+    selectedMonth = monthFilter.value;
+    dateFrom.value = dateTo.value = '';
+    page = 1;
+    drawTable();
+  });
+  [dateFrom, dateTo].forEach(input => input.addEventListener('change', () => {
+    selectedMonth = monthFilter.value = '';
+    page = 1;
+    drawTable();
+  }));
+  $('clearDates').addEventListener('click', () => {
+    selectedMonth = monthFilter.value = dateFrom.value = dateTo.value = '';
+    page = 1;
+    drawTable();
+  });
+
+  start();
+
+  function hasJournalAccess(){
+    const a = window.gcheckUser?.allowed;
+    return a === '*' || (Array.isArray(a) && a.includes(journalId));
+  }
+
+  async function start(){
+    if(!window.gcheckUser) return; // auth-guard.js перенаправляет на вход
+    if(!hasJournalAccess()){ location.replace('index.html'); return; }
+    document.addEventListener('gcheck:user', () => {
+      if(!hasJournalAccess()) location.replace('index.html');
+    });
+    try{
+      const r = await fetch('journals.json');
+      if(!r.ok) throw new Error('http ' + r.status);
+      const all = await r.json();
+      journal = all.find(j => j.id === journalId);
+      if(!journal){
+        $('journalTitle').textContent = 'Журнал не найден';
+        showError('Не найдена запись с id «' + journalId + '» в journals.json.');
+        return;
+      }
+      if(!hasJournalAccess()){ location.replace('index.html'); return; }
+    } catch(e){
+      $('journalTitle').textContent = 'Ошибка';
+      showError('Не удалось загрузить journals.json.');
+      return;
+    }
+
+    renderHeader();
+    if(!journal.sheetId){ showError('Для этого журнала не указан sheetId.'); return; }
+
+    try {
+      const data = await loadSheet();
+      initTable(data);
+    } catch (error) {
+      showError('Не удалось загрузить данные. Попробуйте обновить страницу или откройте Google Таблицу.');
+    }
+  }
+
+  function renderHeader(){
+    const { code, title } = splitName(journal);
+    $('journalCode').textContent = code;
+    $('journalTitle').textContent = title;
+    document.title = title + ' — Hismar Check';
+    $('journalTags').innerHTML = (journal.tags || []).map(t => `<span>${escapeHtml(t)}</span>`).join('');
+
+    const fillUrl = journal.formUrlPrefill || journal.formUrl || '';
+    const fav = isFavorite(journal.id);
+    $('headActions').innerHTML =
+      (fillUrl ? `<a class="btn btn-primary" href="${escapeHtml(fillUrl)}" target="_blank" rel="noopener">✏️ Заполнить</a>` : '') +
+      (journal.sheetUrl ? `<a class="btn" id="sheetLink" href="${escapeHtml(journal.sheetUrl)}" target="_blank" rel="noopener">📊 Открыть таблицу</a>` : '') +
+      `<button class="btn btn-icon${fav ? ' active' : ''}" id="favBtn" type="button" aria-pressed="${fav}" aria-label="${fav ? 'Убрать из избранного' : 'Добавить в избранное'}">${fav ? '⭐' : '☆'}</button>`;
+    $('headActions').style.display = '';
+    $('favBtn').addEventListener('click', e => {
+      const b = e.currentTarget, on = toggleFavorite(journal.id);
+      b.classList.toggle('active', on);
+      b.textContent = on ? '⭐' : '☆';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function loadCharts(){
+    return new Promise((resolve, reject) => {
+      const loader = document.createElement('script');
+      loader.src = 'https://www.gstatic.com/charts/loader.js';
+      loader.onload = () => resolve(google.charts.load('current', { packages: [] }));
+      loader.onerror = reject;
+      document.head.append(loader);
+    });
+  }
+
+  async function loadSheet(){
+    await loadCharts();
+    const sheetUrl = new URL(journal.sheetUrl);
+    const url = new URL('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(journal.sheetId) + '/gviz/tq');
+    url.searchParams.set('gid', sheetUrl.searchParams.get('gid'));
+    url.searchParams.set('headers', '1');
+    return new Promise((resolve, reject) => {
+      const query = new google.visualization.Query(url.href);
+      query.setTimeout(20);
+      query.send(response => {
+        if(response.isError()) reject(new Error(response.getMessage()));
+        else resolve(response.getDataTable());
+      });
+    });
+  }
+
+  function initTable(data){
+    const columnCount = data.getNumberOfColumns();
+    tableHeader = Array.from({ length: columnCount }, (_, column) => data.getColumnLabel(column));
+    tableRows = Array.from({ length: data.getNumberOfRows() }, (_, idx) => {
+      const cells = tableHeader.map((_, column) => data.getFormattedValue(idx, column) || '');
+      const date = data.getValue(idx, 0);
+      // Sheets возвращает дату без смещения. Сохраняем день и время из таблицы.
+      const timestamp = date instanceof Date
+        ? Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds())
+        : parseTableDate(cells[0]);
+      const day = timestamp !== null ? new Date(timestamp).toISOString().slice(0, 10) : '';
+      return { cells, idx, day, month: day.slice(0, 7), timestamp };
+    }).filter(row => row.cells.some(value => value.trim() !== ''));
+
+    if(!tableRows.length){
+      contentEl.innerHTML = '<div class="state-box">В этом журнале пока нет записей.</div>';
+      return;
+    }
+    sortCol = 0;
+    sortDir = -1;
+    renderMonthFilter();
+    $('sheetControls').hidden = false;
+    $('periodControls').hidden = false;
+    toolbarEl.style.display = '';
+    drawTable();
+  }
+
+  function renderMonthFilter(){
+    const months = new Set(tableRows.map(row => row.month).filter(Boolean));
+    if(selectedMonth) months.add(selectedMonth);
+    monthFilter.replaceChildren(new Option('Все месяцы', ''));
+    [...months].sort().reverse().forEach(month => {
+      const label = monthLabel.format(new Date(month + '-01T00:00:00Z'));
+      monthFilter.add(new Option(label, month));
+    });
+    monthFilter.value = selectedMonth;
+    monthFilter.disabled = months.size === 0;
+  }
+
+  function parseTableDate(str){
+    if(!str) return null;
+    const value = str.trim();
+    const ru = value.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    const match = ru || iso;
+    if(!match) return null;
+    const year = +(ru ? match[3] : match[1]), month = +match[2], day = +(ru ? match[1] : match[3]);
+    const hour = +(match[4] || 0), minute = +(match[5] || 0), second = +(match[6] || 0);
+    const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    if(date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return null;
+    return date.getTime();
+  }
+  function compareCells(av, bv){
+    const ad = parseTableDate(av), bd = parseTableDate(bv);
+    if(ad !== null && bd !== null) return ad - bd;
+    const numRe = /^-?[\d.,]+$/;
+    if(numRe.test(av.trim()) && numRe.test(bv.trim())){
+      const an = parseFloat(av.replace(',', '.')), bn = parseFloat(bv.replace(',', '.'));
+      if(!isNaN(an) && !isNaN(bn)) return an - bn;
+    }
+    return av.localeCompare(bv, 'ru');
+  }
+  function getViewRows(){
+    const query = tableSearch.value.trim().toLowerCase();
+    const from = dateFrom.value, to = dateTo.value;
+    let rows = tableRows;
+    if(selectedMonth) rows = rows.filter(r => r.month === selectedMonth);
+    if(from || to) rows = rows.filter(r => r.day && (!from || r.day >= from) && (!to || r.day <= to));
+    if(query) rows = rows.filter(r => r.cells.some(c => c.toLowerCase().includes(query)));
+    if(sortCol !== null){
+      rows = rows.slice().sort((a, b) => {
+        if(sortCol === 0 && (a.timestamp === null || b.timestamp === null)){
+          return Number(a.timestamp === null) - Number(b.timestamp === null);
+        }
+        const cmp = sortCol === 0
+          ? a.timestamp - b.timestamp
+          : compareCells(a.cells[sortCol], b.cells[sortCol]);
+        return (cmp * sortDir) || ((a.idx - b.idx) * sortDir);
+      });
+    } else {
+      rows = rows.slice().sort((a, b) => b.idx - a.idx);   // последние записи — сверху
+    }
+    return rows;
+  }
+
+  function drawTable(){
+    const from = dateFrom.value, to = dateTo.value;
+    const invalidPeriod = Boolean(from && to && from > to);
+    periodError.hidden = !invalidPeriod;
+    dateTo.setAttribute('aria-invalid', String(invalidPeriod));
+    const rows = getViewRows();
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    if(page > pages) page = pages;
+    const start = (page - 1) * pageSize;
+    const slice = rows.slice(start, start + pageSize);
+
+    const query = tableSearch.value.trim();
+    rowCountEl.textContent = query || selectedMonth || from || to ? `Найдено: ${total} из ${tableRows.length}` : `Записей: ${total}`;
+
+    if(total === 0){ contentEl.innerHTML = '<div class="state-box">Ничего не найдено.</div>'; pagerEl.innerHTML = ''; return; }
+
+    const wrapFrom = tableHeader.length - (journal.wrapTrailingColumns || 0);
+    const thead = '<thead><tr>' + tableHeader.map((h, i) => {
+      const active = sortCol === i;
+      const arrow = active ? (sortDir === 1 ? '▲' : '▼') : '↕';
+      return `<th class="sortable${active ? ' sort-active' : ''}${i >= wrapFrom ? ' wrap-column' : ''}" data-col="${i}">${escapeHtml(h)}<span class="sort-arrow">${arrow}</span></th>`;
+    }).join('') + '</tr></thead>';
+    const tbody = '<tbody>' + slice.map(r =>
+      '<tr>' + r.cells.map((c, i) => {
+        const value = escapeHtml(c);
+        return i >= wrapFrom ? `<td class="wrap-column"><div class="wrap-cell">${value}</div></td>` : `<td title="${value}">${value}</td>`;
+      }).join('') + '</tr>'
+    ).join('') + '</tbody>';
+
+    contentEl.innerHTML = `<div class="table-scroll" id="tableScroll"><table class="t-table">${thead}${tbody}</table></div>`;
+    contentEl.querySelectorAll('th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = +th.dataset.col;
+        if(sortCol === col) sortDir = -sortDir; else { sortCol = col; sortDir = 1; }
+        page = 1; drawTable();
+      });
+    });
+    renderPager(total, pages, start, slice.length);
+  }
+
+  function renderPager(total, pages, start, shown){
+    pagerEl.innerHTML = `
+      <div class="pager">
+        <div class="size-switch"><span>Показывать:</span>
+          <div class="seg" role="group" aria-label="Записей на странице">
+            ${PAGE_SIZES.map(n => `<button type="button" data-size="${n}" class="${n === pageSize ? 'active' : ''}" aria-pressed="${n === pageSize}">${n}</button>`).join('')}
+          </div></div>
+        <div class="lower">
+          <span class="range">${start + 1}–${start + shown} из ${total}</span>
+          <div class="nav">
+            <button class="btn btn-icon" type="button" data-nav="prev" aria-label="Предыдущая страница"${page <= 1 ? ' disabled' : ''}>‹</button>
+            <span class="page-num">${page} / ${pages}</span>
+            <button class="btn btn-icon" type="button" data-nav="next" aria-label="Следующая страница"${page >= pages ? ' disabled' : ''}>›</button>
+          </div></div></div>`;
+    pagerEl.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+      const n = +b.dataset.size; if(n === pageSize) return;
+      pageSize = n; try{ localStorage.setItem(PAGE_SIZE_KEY, String(n)); }catch(e){}
+      page = 1; drawTable();
+    }));
+    pagerEl.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => {
+      page += b.dataset.nav === 'next' ? 1 : -1;
+      drawTable();
+      const sc = $('tableScroll'); if(sc) sc.scrollTop = 0;
+    }));
+  }
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
+
+</body>
+</html>

@@ -289,11 +289,7 @@
     line-height:1.35;
     overflow-wrap:anywhere;
   }
-  .tile[data-tone="gold"]{--tile-icon-bg:#faf0d5;--tile-icon-color:#8b681e;}
-  .tile[data-tone="blue"]{--tile-icon-bg:#e8eff9;--tile-icon-color:#365e94;}
-  .tile[data-tone="purple"]{--tile-icon-bg:#efeaf8;--tile-icon-color:#6d56a4;}
-  .tile[data-tone="orange"]{--tile-icon-bg:#fbeee2;--tile-icon-color:#a65e2d;}
-  .tile[data-tone="neutral"]{--tile-icon-bg:#eeede8;--tile-icon-color:var(--text-secondary);}
+  .tile.tile-fav{--tile-icon-bg:#faf0d5;--tile-icon-color:#8b681e;}
   .quick-row[hidden],.tile[hidden]{display:none;}
   .modules-dialog{
     width:min(850px, calc(100% - 32px));
@@ -826,49 +822,49 @@
   </div>
 
   <div class="quick-row" hidden>
-    <button class="tile tile-fav" id="favToggle" type="button" data-block="Избранное" aria-pressed="false" hidden data-tone="gold">
+    <button class="tile tile-fav" id="favToggle" type="button" data-block="Избранное" aria-pressed="false" hidden>
       <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg></span>
       <span class="tile-text" id="favText">Избранное</span>
       <span class="tile-badge count" id="favBadge">0</span>
     </button>
-    <a class="tile tile-sgi" href="sgi.html" data-block="Заявки для СГИ" hidden data-tone="blue">
+    <a class="tile tile-sgi" href="sgi.html" data-block="Заявки для СГИ" hidden>
       <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z"/></svg></span>
       <span class="tile-text">Заявки для СГИ</span>
     </a>
-    <a class="tile" href="test.html" data-block="Проверка знаний" hidden data-tone="green"><span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3.5 3 8.5 3 12 0v-5M22 10v6"/></svg></span><span class="tile-text">Проверка знаний</span></a>
+    <a class="tile" href="test.html" data-block="Проверка знаний" hidden><span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3.5 3 8.5 3 12 0v-5M22 10v6"/></svg></span><span class="tile-text">Проверка знаний</span></a>
 
-<a class="tile tile-master" href="master.html" data-block="Мастер-таблица" hidden data-tone="purple">
+<a class="tile tile-master" href="master.html" data-block="Мастер-таблица" hidden>
   <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 16v-3M13 16V8M18 16V5"/></svg></span>
   <span class="tile-text">Мастер-таблица</span>
 </a>
 
-<a class="tile" href="users.html" data-block="Пользователи системы" hidden data-tone="blue">
+<a class="tile" href="users.html" data-block="Пользователи системы" hidden>
   <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/><circle cx="10" cy="7" r="4"/></svg></span>
   <span class="tile-text">Пользователи системы</span>
 </a>
 
-<a class="tile" href="round.html" data-block="Ежедневный обход СГИ" hidden data-tone="green">
+<a class="tile" href="round.html" data-block="Ежедневный обход СГИ" hidden>
   <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
   <span class="tile-text">Ежедневный обход СГИ</span>
 </a>
 
 
-    <a class="tile" href="test-results.html" data-block="Результаты тестирования" hidden data-tone="purple">
+    <a class="tile" href="test-results.html" data-block="Результаты тестирования" hidden>
       <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 17v-3m4 3v-5m4 5v-2"/></svg></span>
       <span class="tile-text">Результаты тестирования</span>
     </a>
 
-<a class="tile" href="sensors.html" data-block="Датчики" hidden data-tone="blue">
+<a class="tile" href="sensors.html" data-block="Датчики" hidden>
   <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17V9"/></svg></span>
   <span class="tile-text">Датчики</span>
 </a>
 
-<a class="tile" href="control.html" data-block="Контроль заполнения" hidden data-tone="green">
+<a class="tile" href="control.html" data-block="Контроль заполнения" hidden>
   <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4m-6 8 2 2 4-4m-6 8 2 2 4-4M12 6h9m-9 6h9m-9 6h9"/></svg></span>
   <span class="tile-text">Контроль заполнения</span>
 </a>
     
-    <button class="tile" id="moreModules" type="button" aria-haspopup="dialog" aria-controls="modulesDialog" hidden data-tone="neutral">
+    <button class="tile" id="moreModules" type="button" aria-haspopup="dialog" aria-controls="modulesDialog" hidden>
       <span class="tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
       <span class="tile-text">Ещё</span>
     </button>

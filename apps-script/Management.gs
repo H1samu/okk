@@ -79,7 +79,7 @@ function managementReadMatrix_(kind) {
 }
 
 function managementAddMatrixItem_(kind, rawName) {
-  const name = String(rawName || '').trim().replace(/\\s+/g, ' ');
+  const name = String(rawName || '').trim().replace(/\s+/g, ' ');
   if (!name || name.length > 150) return { ok: false, error: 'invalid_item' };
 
   const sheet = managementMatrixSheet_(kind);
@@ -146,7 +146,7 @@ function managementLastHeaderColumn_(sheet) {
 }
 
 function managementAddPosition_(rawName) {
-  const name = String(rawName || '').trim().replace(/\\s+/g, ' ');
+  const name = String(rawName || '').trim().replace(/\s+/g, ' ');
   if (!name || name.length > 100) return { ok: false, error: 'invalid_position_name' };
 
   const journalSheet = managementMatrixSheet_('journals');

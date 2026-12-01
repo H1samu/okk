@@ -7,15 +7,19 @@ function manageUsers_(req) {
     if (actor.type !== CFG.ADMIN_POSITION) return { ok: false, error: 'forbidden' };
 
     const data = managementReadUsers_(getSheet_());
+    const journalMatrix = managementReadMatrix_('journals');
+    const blockMatrix = managementReadMatrix_('blocks');
     return {
       ok: true,
       users: data.users,
-      positions: managementPositions_(),
-      statuses: MANAGEMENT_STATUSES
+      positions: journalMatrix.positions,
+      statuses: MANAGEMENT_STATUSES,
+      journals: journalMatrix.items,
+      blocks: blockMatrix.items
     };
   }
 
-  if (!['create', 'setStatus', 'generatePin'].includes(req.operation)) {
+  if (!['create', 'setStatus', 'generatePin', 'setPermission', 'addJournal', 'addBlock', 'addPosition'].includes(req.operation)) {
     return { ok: false, error: 'bad_request' };
   }
 
@@ -27,14 +31,181 @@ function manageUsers_(req) {
     if (actor.type !== CFG.ADMIN_POSITION) return { ok: false, error: 'forbidden' };
 
     const sheet = getSheet_();
-    const data = managementReadUsers_(sheet);
-    const result = req.operation === 'create'
-      ? managementCreateUser_(sheet, data, req)
-      : managementChangeUser_(sheet, data, req);
-    if (result.ok) managementFlushUsers_();
+    let result;
+    if (req.operation === 'create') {
+      result = managementCreateUser_(sheet, managementReadUsers_(sheet), req);
+    } else if (req.operation === 'setStatus' || req.operation === 'generatePin') {
+      result = managementChangeUser_(sheet, managementReadUsers_(sheet), req);
+    } else if (req.operation === 'setPermission') {
+      result = managementUpdatePermission_(req);
+    } else if (req.operation === 'addJournal') {
+      result = managementAddMatrixItem_('journals', req.name);
+    } else if (req.operation === 'addBlock') {
+      result = managementAddMatrixItem_('blocks', req.name);
+    } else {
+      result = managementAddPosition_(req.name);
+    }
+    if (result.ok) {
+      SpreadsheetApp.flush();
+      if (req.operation !== 'setPermission') managementFlushUsers_();
+    }
     return result;
   } finally {
     lock.releaseLock();
+  }
+}
+
+const MANAGEMENT_BLOCK_SHEET_ID = 222016322;
+const MANAGEMENT_MAX_POSITION_COLUMN = 26; // До Z включительно: этот диапазон используется выпадающими списками и проверкой ролей.
+
+function managementMatrixSheet_(kind) {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  if (kind === 'journals') return spreadsheet.getSheetByName(CFG.ACCESS_SHEET);
+  if (kind === 'blocks') return spreadsheet.getSheetById(MANAGEMENT_BLOCK_SHEET_ID);
+  throw new Error('Неизвестная матрица доступов');
+}
+
+function managementReadMatrix_(kind) {
+  const sheet = managementMatrixSheet_(kind);
+  if (!sheet) throw new Error('Лист матрицы доступов не найден');
+  const values = sheet.getDataRange().getValues();
+  const headers = (values.shift() || []).map(value => String(value || '').trim());
+  const positions = headers.slice(1).map(value => value.trim()).filter(Boolean);
+  const items = values.flatMap(row => {
+    const name = String(row[0] || '').trim();
+    return name ? [{ name, access: positions.map((_, index) => row[index + 1] === true) }] : [];
+  });
+  return { positions, items };
+}
+
+function managementAddMatrixItem_(kind, rawName) {
+  const name = String(rawName || '').trim().replace(/\\s+/g, ' ');
+  if (!name || name.length > 150) return { ok: false, error: 'invalid_item' };
+
+  const sheet = managementMatrixSheet_(kind);
+  if (!sheet) return { ok: false, error: 'matrix_not_found' };
+  const values = sheet.getDataRange().getValues();
+  const headers = (values[0] || []).map(value => String(value || '').trim());
+  const duplicate = values.slice(1).some(row =>
+    normalize_(String(row[0] || '').trim()) === normalize_(name)
+  );
+  if (duplicate) return { ok: false, error: 'duplicate_item' };
+
+  const width = headers.length;
+  if (width < 2) return { ok: false, error: 'positions_not_configured' };
+  let lastDataRow = 1;
+  for (let index = values.length - 1; index >= 1; index--) {
+    if (String(values[index][0] || '').trim()) {
+      lastDataRow = index + 1;
+      break;
+    }
+  }
+  const targetRow = lastDataRow + 1;
+  if (targetRow > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), targetRow - sheet.getMaxRows());
+
+  const templateRow = Math.max(2, lastDataRow);
+  if (templateRow <= sheet.getMaxRows()) {
+    const template = sheet.getRange(templateRow, 1, 1, width);
+    const target = sheet.getRange(targetRow, 1, 1, width);
+    template.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    template.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+  }
+  sheet.getRange(targetRow, 1, 1, width).setValues([[name, ...Array(width - 1).fill(false)]]);
+  return { ok: true, name };
+}
+
+function managementUpdatePermission_(req) {
+  if (!['journals', 'blocks'].includes(req.matrix) || typeof req.allowed !== 'boolean') {
+    return { ok: false, error: 'bad_request' };
+  }
+  const itemName = String(req.item || '').trim();
+  const position = String(req.position || '').trim();
+  if (!itemName || !position) return { ok: false, error: 'bad_request' };
+
+  const sheet = managementMatrixSheet_(req.matrix);
+  if (!sheet) return { ok: false, error: 'matrix_not_found' };
+  const values = sheet.getDataRange().getValues();
+  const headers = (values[0] || []).map(value => String(value || '').trim());
+  const columns = headers.map((value, index) => value === position ? index : -1).filter(index => index > 0);
+  const rows = values.map((row, index) =>
+    String(row[0] || '').trim() === itemName ? index + 1 : -1
+  ).filter(index => index > 1);
+  if (columns.length !== 1) return { ok: false, error: 'position_not_found' };
+  if (rows.length !== 1) return { ok: false, error: rows.length ? 'duplicate_item' : 'item_not_found' };
+
+  sheet.getRange(rows[0], columns[0] + 1).setValue(req.allowed);
+  return { ok: true };
+}
+
+function managementLastHeaderColumn_(sheet) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0];
+  for (let index = headers.length - 1; index >= 0; index--) {
+    if (String(headers[index] || '').trim()) return index + 1;
+  }
+  return 1;
+}
+
+function managementAddPosition_(rawName) {
+  const name = String(rawName || '').trim().replace(/\\s+/g, ' ');
+  if (!name || name.length > 100) return { ok: false, error: 'invalid_position_name' };
+
+  const journalSheet = managementMatrixSheet_('journals');
+  const blockSheet = managementMatrixSheet_('blocks');
+  if (!journalSheet || !blockSheet) return { ok: false, error: 'matrix_not_found' };
+
+  const journalLastColumn = managementLastHeaderColumn_(journalSheet);
+  const blockLastColumn = managementLastHeaderColumn_(blockSheet);
+  const journalHeaders = journalSheet.getRange(1, 1, 1, journalLastColumn).getDisplayValues()[0].map(value => String(value).trim());
+  const blockHeaders = blockSheet.getRange(1, 1, 1, blockLastColumn).getDisplayValues()[0].map(value => String(value).trim());
+  if (journalLastColumn !== blockLastColumn ||
+      JSON.stringify(journalHeaders) !== JSON.stringify(blockHeaders)) {
+    return { ok: false, error: 'position_schema_mismatch' };
+  }
+  if (journalHeaders.slice(1).some(value => normalize_(value) === normalize_(name))) {
+    return { ok: false, error: 'duplicate_position' };
+  }
+
+  const newColumn = journalLastColumn + 1;
+  if (newColumn > MANAGEMENT_MAX_POSITION_COLUMN) {
+    return { ok: false, error: 'too_many_positions' };
+  }
+
+  managementAppendPositionColumn_(journalSheet, newColumn, name);
+  managementAppendPositionColumn_(blockSheet, newColumn, name);
+  managementUpdatePositionValidation_(journalSheet, newColumn);
+  return { ok: true, name };
+}
+
+function managementAppendPositionColumn_(sheet, column, name) {
+  if (column > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), column - sheet.getMaxColumns());
+  const sourceColumn = column - 1;
+  const source = sheet.getRange(1, sourceColumn, sheet.getMaxRows(), 1);
+  const target = sheet.getRange(1, column, sheet.getMaxRows(), 1);
+  source.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  source.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+  target.getCell(1, 1).setValue(name);
+
+  const lastRow = Math.max(1, sheet.getLastRow());
+  if (lastRow > 1) {
+    sheet.getRange(2, column, lastRow - 1, 1)
+      .setValues(Array.from({ length: lastRow - 1 }, () => [false]));
+  }
+}
+
+function managementUpdatePositionValidation_(roleSheet, lastRoleColumn) {
+  const userSheet = getSheet_();
+  const userHeaders = userSheet.getRange(1, 1, 1, userSheet.getLastColumn()).getDisplayValues()[0]
+    .map(value => String(value || '').trim());
+  const positionColumn = userHeaders.indexOf(CFG.COL.position) + 1;
+  if (!positionColumn) throw new Error('Не найден столбец должности в листе пользователей');
+
+  const positionRange = roleSheet.getRange(1, 2, 1, lastRoleColumn - 1);
+  const validation = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(positionRange, true)
+    .setAllowInvalid(false)
+    .build();
+  if (userSheet.getMaxRows() > 1) {
+    userSheet.getRange(2, positionColumn, userSheet.getMaxRows() - 1, 1).setDataValidation(validation);
   }
 }
 
@@ -65,9 +236,11 @@ function managementReadUsers_(sheet) {
 }
 
 function managementPositions_() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CFG.ACCESS_SHEET);
-  return [...new Set(sheet.getRange('B1:Z1').getDisplayValues()[0]
-    .map(value => value.trim()).filter(Boolean))];
+  const sheet = managementMatrixSheet_('journals');
+  const lastColumn = managementLastHeaderColumn_(sheet);
+  if (lastColumn < 2) return [];
+  return [...new Set(sheet.getRange(1, 2, 1, lastColumn - 1).getDisplayValues()[0]
+    .map(value => String(value || '').trim()).filter(Boolean))];
 }
 
 function managementCreateUser_(sheet, data, req) {

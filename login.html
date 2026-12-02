@@ -238,10 +238,6 @@
     const userAgent = navigator.userAgent;
     const agent = navigator.userAgentData;
     const ipad = /iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1);
-    const android = /Android/.test(userAgent);
-    const device = ipad || (android && !/Mobile/.test(userAgent)) || /Tablet/.test(userAgent)
-      ? 'Планшет'
-      : agent?.mobile || /Mobile|iPhone|iPod/.test(userAgent) ? 'Телефон' : 'Компьютер';
     const os = ipad ? 'iPadOS' : /iPhone|iPod/.test(userAgent) ? 'iOS'
       : agent?.platform || userAgent.match(/Android|Windows|CrOS|Mac OS X|Linux/)?.[0] || '';
     const browserMatch = Array.from(userAgent.matchAll(
@@ -253,23 +249,12 @@
     };
     const browser = browserMatch ? browserNames[browserMatch[1]] || browserMatch[1] : '';
 
-    let profileId = '';
-    try {
-      const key = 'gcheck_browser_profile';
-      profileId = localStorage.getItem(key) || '';
-      if(!profileId && typeof crypto.randomUUID === 'function'){
-        const newId = crypto.randomUUID();
-        localStorage.setItem(key, newId);
-        profileId = newId;
-      }
-    } catch(e){}
-
     let hints = {};
     if(agent?.getHighEntropyValues){
       let timeout;
       try {
         hints = await Promise.race([
-          agent.getHighEntropyValues(['model', 'platformVersion', 'architecture', 'bitness', 'fullVersionList']),
+          agent.getHighEntropyValues(['model', 'fullVersionList']),
           new Promise(resolve => { timeout = setTimeout(() => resolve({}), 300); })
         ]);
       } catch(e){} finally {
@@ -280,16 +265,9 @@
     const brands = { Chrome: 'Google Chrome', Edge: 'Microsoft Edge', 'Samsung Internet': 'Samsung Internet' };
     const fullVersion = hints.fullVersionList?.find(item => item.brand === (brands[browser] || browser))?.version;
     return {
-      profileId, device, os, browser, userAgent,
-      osVersion: hints.platformVersion,
+      os, browser,
       browserVersion: fullVersion || browserMatch?.[2],
       model: hints.model,
-      architecture: hints.architecture,
-      bitness: hints.bitness,
-      language: navigator.language,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      screen: screen.width + ' × ' + screen.height,
-      pixelRatio: window.devicePixelRatio,
       mode: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'PWA' : 'Браузер'
     };
   }

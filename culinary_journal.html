@@ -78,7 +78,8 @@
   .seg button:hover{background:var(--bg);}
   .seg button.active{background:var(--accent-soft); color:var(--accent);}
   .sheet-controls{gap:8px 12px;}
-  .sheet-controls[hidden]{display:none;}
+  .sheet-controls[hidden],
+  .sheet-controls .seg:empty{display:none;}
   .sheet-controls .seg button{height:42px;}
   .sheet-controls .seg button:focus-visible{outline-offset:-3px;}
   .sheet-controls select{height:44px; padding:0 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:14px;}

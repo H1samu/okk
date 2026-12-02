@@ -219,8 +219,8 @@
     if(!journal.sheetId){ showError('Для этого журнала не указан sheetId.'); return; }
 
     const sheets = journal.sheetViews || [];
+    $('sheetControls').hidden = !sheets.length && !journal.filterByMonth;
     if(sheets.length){
-      $('sheetControls').hidden = false;
       contentEl.classList.add('has-sheet-views');
       sheets.forEach(sheet => {
         const button = document.createElement('button');
@@ -426,8 +426,9 @@
       return parts.join(' / ') || ('Столбец ' + (c + 1));
     });
 
+    const filterByMonth = activeSheet || journal.filterByMonth;
     tableRows = grid.slice(headerRows)
-      .map((cells, idx) => ({ cells, idx, month: activeSheet ? getMonth(cells[0]) : '' }))
+      .map((cells, idx) => ({ cells, idx, month: filterByMonth ? getMonth(cells[0]) : '' }))
       .filter(r => r.cells.some(c => c.trim() !== ''));
 
     if(tableRows.length === 0){ contentEl.innerHTML = '<div class="state-box">В этом журнале пока нет записей.</div>'; return; }
@@ -437,7 +438,7 @@
     firstColIsDate = nonEmpty.length > 0 && dated / nonEmpty.length >= 0.8;
     if(firstColIsDate){ sortCol = 0; sortDir = -1; }
 
-    if(activeSheet) renderMonthFilter();
+    if(filterByMonth) renderMonthFilter();
     toolbarEl.style.display = '';
     drawTable();
   }
@@ -483,11 +484,11 @@
   function getViewRows(){
     const query = tableSearch.value.trim().toLowerCase();
     let rows = tableRows;
-    if(activeSheet && selectedMonth) rows = rows.filter(r => r.month === selectedMonth);
+    if(selectedMonth) rows = rows.filter(r => r.month === selectedMonth);
     if(query) rows = rows.filter(r => r.cells.some(c => c.toLowerCase().includes(query)));
     if(sortCol !== null){
       rows = rows.slice().sort((a, b) => {
-        const byMonth = activeSheet && sortCol === 0 && a.month && b.month ? a.month.localeCompare(b.month) : 0;
+        const byMonth = sortCol === 0 && a.month && b.month ? a.month.localeCompare(b.month) : 0;
         const cmp = byMonth || compareCells(a.cells[sortCol], b.cells[sortCol]);
         return (cmp * sortDir) || ((a.idx - b.idx) * sortDir);
       });
@@ -506,7 +507,7 @@
     const slice = rows.slice(start, start + pageSize);
 
     const query = tableSearch.value.trim();
-    rowCountEl.textContent = query || (activeSheet && selectedMonth) ? `Найдено: ${total} из ${tableRows.length}` : `Записей: ${total}`;
+    rowCountEl.textContent = query || selectedMonth ? `Найдено: ${total} из ${tableRows.length}` : `Записей: ${total}`;
 
     if(total === 0){ contentEl.innerHTML = '<div class="state-box">Ничего не найдено.</div>'; pagerEl.innerHTML = ''; return; }
 

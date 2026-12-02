@@ -1545,13 +1545,15 @@
   },
   {
     "id": "НАССР-К-07",
-    "name": "НАССР-К-07 Журнал приемки и входного контроля продукции",
+    "name": "НАССР-К-07 Журнал обработки подносов",
     "tags": [
       "Кулинария"
     ],
     "sheetId": "1q8T-cRqFJ09M-rWZXI6RMgpcSzIBqtwiUfsEW0biCyc",
     "sheetName": "Лист1",
     "sheetUrl": "https://docs.google.com/spreadsheets/d/1q8T-cRqFJ09M-rWZXI6RMgpcSzIBqtwiUfsEW0biCyc/edit?gid=1255920483#gid=1255920483",
+    "view": "table",
+    "filterByMonth": true,
     "formUrl": "",
     "formUrlEdit": "",
     "qrDriveId": "",

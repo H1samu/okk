@@ -34,7 +34,10 @@ h1{font-size:22px;line-height:1.3;margin:0 0 6px;font-weight:700}
 .field label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 select{height:42px;min-width:190px;padding:0 34px 0 12px;border:1px solid var(--border-strong);border-radius:9px;background:#fff;color:var(--text);font-size:13px}
 .hint{font-size:12px;color:var(--secondary);margin-left:auto;align-self:center}
-.status{display:flex;align-items:center;gap:8px;min-height:38px;margin:0 2px 12px;font-size:12px;color:var(--secondary)}
+.save-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;margin-bottom:12px;background:var(--bg)}
+.save-btn{min-height:42px;padding:0 16px;border:0;border-radius:9px;background:var(--accent);color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.save-btn:disabled{opacity:.5;cursor:default}
+.status{display:flex;align-items:center;gap:8px;min-height:38px;margin:0 2px;font-size:12px;color:var(--secondary)}
 .status-dot{width:8px;height:8px;border-radius:50%;background:#b9b6aa;flex:none}
 .status.ok .status-dot{background:#4c8a63}
 .status.error{color:var(--danger)}
@@ -68,6 +71,7 @@ select{height:42px;min-width:190px;padding:0 34px 0 12px;border:1px solid var(--
 .mark-btn:active{transform:scale(.96)}
 .mark-btn.mark-t{background:#e8efec;color:var(--accent);border-color:#d8e4df}
 .mark-btn.mark-g{background:#f7efe0;color:#8a5b17;border-color:#ead9b8}
+.mark-btn.is-edited,.responsible-select.is-edited{box-shadow:inset 0 0 0 2px #b17a24}
 .mark-btn:disabled{opacity:.55;cursor:wait}
 .responsible-panel{padding-bottom:16px}
 .people-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 16px}
@@ -128,7 +132,10 @@ select{height:42px;min-width:190px;padding:0 34px 0 12px;border:1px solid var(--
     </div>
   </section>
 
-  <div id="status" class="status"><span class="status-dot"></span><span id="statusText">Подключение к журналу…</span></div>
+  <div class="save-bar">
+    <div id="status" class="status" role="status"><span class="status-dot"></span><span id="statusText">Подключение к журналу…</span></div>
+    <button id="saveButton" class="save-btn" type="button" disabled>Сохранить</button>
+  </div>
   <div id="mainContent"><div class="loading">Загружаем журнал…</div></div>
 </div>
 
@@ -153,9 +160,30 @@ const monthSelect = document.getElementById('monthSelect');
 const mainContent = document.getElementById('mainContent');
 const statusEl = document.getElementById('status');
 const statusText = document.getElementById('statusText');
+const saveButton = document.getElementById('saveButton');
 
 let journal = null;
 let requestCounter = 0;
+let saving = false;
+const pendingMarks = new Map();
+const pendingPeople = new Map();
+
+function hasPendingChanges(){
+  return pendingMarks.size > 0 || pendingPeople.size > 0;
+}
+
+function updateSaveButton(){
+  saveButton.disabled = saving || !hasPendingChanges();
+}
+
+function stageChange(changes, index, value, original, element){
+  const edited = value !== original;
+  if(edited) changes.set(index,value);
+  else changes.delete(index);
+  element.classList.toggle('is-edited',edited);
+  updateSaveButton();
+  setStatus(hasPendingChanges() ? 'Есть несохранённые изменения.' : 'Все изменения сохранены.');
+}
 
 function esc(value){
   return String(value == null ? '' : value)
@@ -241,6 +269,9 @@ function formatWeekday(iso){
 }
 
 function loadJournal(sheetName){
+  pendingMarks.clear();
+  pendingPeople.clear();
+  updateSaveButton();
   monthSelect.disabled = true;
   setStatus('Загружаем данные…','saving');
   mainContent.innerHTML = '<div class="loading">Загружаем журнал…</div>';
@@ -253,7 +284,7 @@ function loadJournal(sheetName){
     renderJournal();
     renderMonthOptions();
     monthSelect.disabled = false;
-    setStatus('Данные загружены. Все изменения сохраняются в Google Sheets.','ok');
+    setStatus('Внесите отметки и нажмите «Сохранить».','ok');
   }).catch(function(error){
     mainContent.innerHTML = '<div class="error-box">' + esc(error.message) + '</div>';
     setStatus('Не удалось загрузить журнал.','error');
@@ -273,7 +304,6 @@ function renderMonthOptions(){
 function renderCalendar(){
   const rooms = journal.rooms || [];
   const dates = journal.dates || [];
-  const dateRows = journal.dateRows || [];
   const marks = journal.marks || [];
 
   if(!dates.length){
@@ -298,10 +328,10 @@ function renderCalendar(){
     rooms.forEach(function(room,roomIndex){
       const value = marks[index] && marks[index][roomIndex] ? marks[index][roomIndex] : '';
       const cls = value === 'Т' ? 'mark-t' : value === 'Г' ? 'mark-g' : '';
-      const row = dateRows[index];
+      const markIndex = index * rooms.length + roomIndex;
 
       html += '<td><button type="button" class="mark-btn ' + cls + '" ' +
-        'data-mark="1" data-row="' + esc(row) + '" data-col="' + (roomIndex + 2) + '" ' +
+        'data-mark="' + markIndex + '" ' +
         'aria-label="' + esc(room) + ', ' + esc(formatDate(date)) + ': ' + (value || 'нет отметки') + '">' +
         (value || '—') + '</button></td>';
     });
@@ -409,78 +439,91 @@ function cycleMark(value){
 }
 
 mainContent.addEventListener('click',function(event){
-  const button = event.target.closest('[data-mark="1"]');
-  if(!button || button.disabled || !journal) return;
+  const button = event.target.closest('[data-mark]');
+  if(!button || saving || !journal) return;
 
-  const row = Number(button.dataset.row);
-  const col = Number(button.dataset.col);
-  const oldValue = button.textContent === '—' ? '' : button.textContent;
-  const newValue = cycleMark(oldValue);
-  const oldClass = button.className;
-
-  button.disabled = true;
-  button.textContent = newValue || '—';
-  button.classList.remove('mark-t','mark-g');
-  if(newValue === 'Т') button.classList.add('mark-t');
-  if(newValue === 'Г') button.classList.add('mark-g');
-
-  setStatus('Сохраняем отметку…','saving');
-
-  jsonp({
-    action:'setMark',
-    sheet:journal.sheet,
-    row:row,
-    col:col,
-    value:newValue
-  }).then(function(){
-    const index = journal.dateRows.indexOf(row);
-    if(index !== -1){
-      journal.marks[index][col - 2] = newValue;
-    }
-    button.disabled = false;
-    setStatus('Отметка сохранена.','ok');
-  }).catch(function(error){
-    button.className = oldClass;
-    button.textContent = oldValue || '—';
-    button.disabled = false;
-    setStatus('Ошибка сохранения: ' + error.message,'error');
-  });
+  const index = Number(button.dataset.mark);
+  const day = Math.floor(index / journal.rooms.length);
+  const room = index % journal.rooms.length;
+  const original = journal.marks[day][room] || '';
+  const value = cycleMark(pendingMarks.get(index) ?? original);
+  button.textContent = value || '—';
+  button.classList.toggle('mark-t',value === 'Т');
+  button.classList.toggle('mark-g',value === 'Г');
+  button.setAttribute('aria-label',journal.rooms[room] + ', ' + formatDate(journal.dates[day]) + ': ' + (value || 'нет отметки'));
+  stageChange(pendingMarks,index,value,original,button);
 });
 
 mainContent.addEventListener('change',function(event){
   const select = event.target.closest('select[data-person="1"]');
-  if(!select || !journal) return;
+  if(!select || saving || !journal) return;
 
-  const row = Number(select.dataset.row);
-  const col = Number(select.dataset.col);
   const kind = select.dataset.kind;
-  const value = select.value;
-  const previous = kind === 'cleaning'
-    ? journal.responsible.cleaning[col - 2]
-    : journal.responsible.control[col - 2];
+  const room = Number(select.dataset.col) - 2;
+  const employees = journal.employees[kind];
+  const index = room + (kind === 'control' ? journal.rooms.length : 0);
+  const original = journal.responsible[kind][room] || employees[0] || '';
+  stageChange(pendingPeople,index,employees.indexOf(select.value),employees.indexOf(original),select);
+});
 
-  select.disabled = true;
-  setStatus('Сохраняем ответственного…','saving');
+saveButton.addEventListener('click',async function(){
+  if(saving || !journal || !hasPendingChanges()) return;
 
-  jsonp({
-    action:'setResponsible',
-    sheet:journal.sheet,
-    row:row,
-    col:col,
-    value:value
-  }).then(function(){
-    journal.responsible[kind][col - 2] = value;
-    select.disabled = false;
-    setStatus('Ответственный сохранён.','ok');
-  }).catch(function(error){
-    select.value = previous || '';
-    select.disabled = false;
+  const roomCount = journal.rooms.length;
+  const markCodes = {'':'0','Т':'1','Г':'2'};
+  const marks = Array(journal.dates.length * roomCount).fill('.');
+  const people = Array(roomCount * 2).fill(null);
+  pendingMarks.forEach(function(value,index){ marks[index] = markCodes[value]; });
+  pendingPeople.forEach(function(value,index){ people[index] = value; });
+
+  saving = true;
+  updateSaveButton();
+  monthSelect.disabled = true;
+  const controls = mainContent.querySelectorAll('[data-mark], [data-person]');
+  controls.forEach(function(control){ control.disabled = true; });
+  setStatus('Сохраняем изменения…','saving');
+
+  try {
+    await jsonp({
+      action:'saveChanges',
+      sheetId:journal.sheetId,
+      marks:marks.join(''),
+      people:JSON.stringify(people)
+    });
+    pendingMarks.forEach(function(value,index){
+      journal.marks[Math.floor(index / roomCount)][index % roomCount] = value;
+    });
+    pendingPeople.forEach(function(employee,index){
+      const kind = index < roomCount ? 'cleaning' : 'control';
+      journal.responsible[kind][index % roomCount] = journal.employees[kind][employee];
+    });
+    pendingMarks.clear();
+    pendingPeople.clear();
+    controls.forEach(function(control){ control.classList.remove('is-edited'); });
+    setStatus('Изменения сохранены.','ok');
+  } catch(error) {
     setStatus('Ошибка сохранения: ' + error.message,'error');
-  });
+  } finally {
+    saving = false;
+    updateSaveButton();
+    monthSelect.disabled = false;
+    controls.forEach(function(control){ control.disabled = false; });
+  }
 });
 
 monthSelect.addEventListener('change',function(){
-  if(monthSelect.value) loadJournal(monthSelect.value);
+  if(!monthSelect.value) return;
+  if(hasPendingChanges() && !window.confirm('Перейти к другому месяцу без сохранения изменений?')){
+    monthSelect.value = journal.sheet;
+    return;
+  }
+  loadJournal(monthSelect.value);
+});
+
+window.addEventListener('beforeunload',function(event){
+  if(!hasPendingChanges()) return;
+  event.preventDefault();
+  event.returnValue = true;
 });
 
 loadJournal('');

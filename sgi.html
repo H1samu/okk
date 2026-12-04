@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Заявки для СГИ</title>
 <script src="auth-guard.js"></script>
+<script src="sgi-data.js"></script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3a5a52">
 <link rel="icon" href="icon-192.png">
@@ -605,6 +606,7 @@
 
   <div class="ext-links">
     <a href="#" id="sheetLink" target="_blank" rel="noopener" >📊 Открыть таблицу</a>
+    <a href="sgi-analysis.html">Анализ заявок</a>
     <a class="tg-btn" href="https://t.me/hismar_bot" onclick="return openExternal(this.href)" rel="noopener">✈️ Создать заявку через Telegram</a>
     <button class="create-btn" id="openCreateModal" type="button">➕ Создать заявку</button>
     <button id="autoRefreshBtn" type="button" aria-pressed="false" hidden>🔄 Автообновление: выкл</button>
@@ -707,16 +709,6 @@
     if(!win){ window.location.href = url; }
     return false;
   }
-
-  // API-ключ Google Sheets API (тот же, что в journal.html/master.html)
-  const API_KEY = 'AIzaSyCrXcA6Rzohxe0bWBD3W8veWLprb47m2lY';
-
-  // ID таблицы "Заявки для СГИ" и название листа с заявками
-  const SHEET_ID = '1hj5v7Gcz5usvdb40QyDJSnpUNtxnjfiw35ISt-g-cSU';
-  const SHEET_NAME = 'Ответы на форму (1)';
-
-  // Ссылка для кнопки "Открыть таблицу"
-  const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1hj5v7Gcz5usvdb40QyDJSnpUNtxnjfiw35ISt-g-cSU/edit?gid=1339045562#gid=1339045562';
 
   // URL опубликованного Apps Script Web App СГИ (заканчивается на /exec)
   const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyZIvCHbIKEoj-AhrEa7hNJn5bChBNt8bxPoyoNcX5dEpT1ACRodRkMvfIzYfzMLVAr/exec';
@@ -843,7 +835,7 @@
     try{ localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(colWidths)); } catch(e){}
   }
 
-  document.getElementById('sheetLink').href = SHEET_URL;
+  document.getElementById('sheetLink').href = window.sgiData.sheetUrl;
 
   // Ссылка на исходную таблицу — только для администраторов
   function isAdmin(){
@@ -911,16 +903,8 @@
   const IDX = { createdAt: 0, status: 1, name: 2, area: 3, eqType: 4, equipment: 5, requester: 6, takenAt: 7, closedAt: 8, photo: 9 };
 
   function loadData(){
-    const range = encodeURIComponent(SHEET_NAME);
-    const apiUrl = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${range}?key=${API_KEY}`;
-
-    fetch(apiUrl)
-      .then(r => {
-        if(!r.ok) throw new Error('http ' + r.status);
-        return r.json();
-      })
-      .then(data => {
-        const values = data.values || [];
+    window.sgiData.loadValues()
+      .then(values => {
         if(values.length === 0){
           stateBox.textContent = 'В таблице пока нет ни одной заявки.';
           return;
@@ -945,7 +929,7 @@
         renderTable();
       })
       .catch(err => {
-        stateBox.textContent = 'Не удалось загрузить данные таблицы. Проверьте SHEET_ID, API_KEY и доступ "по ссылке — Читатель". (' + err.message + ')';
+        stateBox.textContent = 'Не удалось загрузить данные таблицы. Проверьте подключение и доступ к таблице. (' + err.message + ')';
         stateBox.classList.add('error');
       });
   }

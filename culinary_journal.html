@@ -57,17 +57,18 @@
   table.t-table thead th{border-right:none;}
   table.t-table tbody td{padding:9px 14px; border-bottom:1px solid var(--border); color:var(--text-secondary); max-width:320px; overflow:hidden; text-overflow:ellipsis;}
   table.t-table.fit-columns{width:max-content; min-width:0;}
+  table.t-table.fit-columns thead th{font-size:12px;}
   table.t-table.fit-columns tbody td{max-width:none;}
   table.t-table.fit-columns .fit-column-heading{
-    display:block; contain:inline-size;
-    white-space:normal; overflow-wrap:anywhere;
+    display:block; inline-size:min-content; min-inline-size:100%;
+    white-space:normal; overflow-wrap:normal;
   }
   table.t-table.fit-columns .rating-column{
     width:320px; min-width:320px; max-width:320px;
     white-space:normal; overflow-wrap:anywhere;
   }
   table.t-table.fit-columns .rating-text{
-    max-block-size:7lh; overflow:auto;
+    max-block-size:1lh; overflow-y:auto;
   }
   table.t-table tbody tr:last-child td{border-bottom:none;}
   table.t-table tbody tr:hover td{background:#fbfaf7;}

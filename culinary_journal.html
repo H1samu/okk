@@ -58,9 +58,16 @@
   table.t-table tbody td{padding:9px 14px; border-bottom:1px solid var(--border); color:var(--text-secondary); max-width:320px; overflow:hidden; text-overflow:ellipsis;}
   table.t-table.fit-columns{width:max-content; min-width:0;}
   table.t-table.fit-columns tbody td{max-width:none;}
+  table.t-table.fit-columns .fit-column-heading{
+    display:block; contain:inline-size;
+    white-space:normal; overflow-wrap:anywhere;
+  }
   table.t-table.fit-columns .rating-column{
     width:320px; min-width:320px; max-width:320px;
     white-space:normal; overflow-wrap:anywhere;
+  }
+  table.t-table.fit-columns .rating-text{
+    max-block-size:7lh; overflow:auto;
   }
   table.t-table tbody tr:last-child td{border-bottom:none;}
   table.t-table tbody tr:hover td{background:#fbfaf7;}
@@ -525,10 +532,17 @@
     const thead = '<thead><tr>' + tableHeader.map((h, i) => {
       const active = sortCol === i;
       const arrow = active ? (sortDir === 1 ? '▲' : '▼') : '↕';
-      return `<th class="sortable${active ? ' sort-active' : ''}${i === ratingColumn ? ' rating-column' : ''}" data-col="${i}">${escapeHtml(h)}<span class="sort-arrow">${arrow}</span></th>`;
+      const isRating = i === ratingColumn;
+      const label = `${escapeHtml(h)}<span class="sort-arrow">${arrow}</span>`;
+      const heading = fitColumns && !isRating ? `<span class="fit-column-heading">${label}</span>` : label;
+      return `<th class="sortable${active ? ' sort-active' : ''}${isRating ? ' rating-column' : ''}" data-col="${i}">${heading}</th>`;
     }).join('') + '</tr></thead>';
     const tbody = '<tbody>' + slice.map(r =>
-      '<tr>' + r.cells.map((c, i) => `<td${i === ratingColumn ? ' class="rating-column"' : ''} title="${escapeHtml(c)}">${escapeHtml(c)}</td>`).join('') + '</tr>'
+      '<tr>' + r.cells.map((c, i) => {
+        const value = escapeHtml(c);
+        if(i === ratingColumn) return `<td class="rating-column"><div class="rating-text" tabindex="0">${value}</div></td>`;
+        return `<td title="${value}">${value}</td>`;
+      }).join('') + '</tr>'
     ).join('') + '</tbody>';
 
     contentEl.innerHTML = `<div class="table-scroll" id="tableScroll"><table class="t-table${fitColumns ? ' fit-columns' : ''}">${thead}${tbody}</table></div>`;

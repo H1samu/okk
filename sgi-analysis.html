@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Анализ заявок · Заявки для СГИ</title>
+  <script src="auth-guard.js"></script>
+  <script src="sgi-data.js" defer></script>
+  <script src="sgi-analysis.js" defer></script>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3a5a52">
+  <link rel="icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#f6f5f1; --surface:#fff; --border:#e4e2d9; --border-strong:#c9c6b8;
+      --text:#20201c; --muted:#6b6a61; --accent:#3a5a52; --soft:#e8efec; --radius:12px;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px Manrope,Arial,sans-serif; }
+    main { max-width:1200px; margin:auto; padding:24px 20px; }
+    a { color:var(--accent); }
+    .back { display:inline-block; margin-bottom:18px; text-decoration:none; }
+    .back:hover { text-decoration:underline; }
+    header, .section-heading, .pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    header { margin-bottom:18px; }
+    h1 { font-size:clamp(23px,4vw,32px); margin:0; }
+    h2 { font-size:18px; margin:0; }
+    h3 { font-size:13px; margin:0; }
+    p { margin:0; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    button, .button, select, input { font:inherit; }
+    button, .button {
+      display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:7px 13px;
+      border:1px solid var(--border-strong); border-radius:999px; background:var(--surface);
+      color:var(--accent); font-weight:700; text-decoration:none; cursor:pointer;
+    }
+    button:hover, .button:hover { background:var(--soft); }
+    .primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .primary:hover { background:#29483f; }
+    button:disabled { opacity:.5; cursor:default; }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    [hidden] { display:none !important; }
+    .panel, .card { min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+    .panel, .cards { margin-bottom:14px; }
+    .fields, .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:12px; }
+    .fields { margin-top:12px; }
+    .field { display:grid; align-content:start; gap:5px; min-width:0; font-size:13px; font-weight:700; }
+    .field > input, select, .facet summary {
+      width:100%; min-width:0; min-height:40px; padding:7px 9px;
+      background:var(--surface); border:1px solid var(--border-strong); border-radius:8px; color:var(--text);
+    }
+    .facet { position:relative; }
+    .facet summary { cursor:pointer; padding-top:10px; overflow-wrap:anywhere; }
+    .facet[open] summary { background:var(--soft); }
+    .facet-options { padding:6px; border:1px solid var(--border); border-radius:8px; margin-top:4px; background:var(--surface); }
+    .facet-list { max-height:190px; overflow:auto; margin:5px 0; }
+    .facet-option { display:flex; align-items:flex-start; gap:6px; padding:5px 2px; font-weight:500; overflow-wrap:anywhere; }
+    .facet-option input { margin-top:3px; flex:none; accent-color:var(--accent); }
+    .facet-options button { min-height:30px; padding:3px 9px; font-size:12px; }
+    .muted, .note { color:var(--muted); font-size:13px; }
+    .note { margin-top:10px; }
+    .error { color:#9c3b34; }
+    .card { display:grid; gap:4px; }
+    .card strong { color:var(--accent); font-size:clamp(17px,2.4vw,24px); overflow-wrap:anywhere; }
+    .chart-controls { grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); }
+    #chartVisual { margin-top:16px; }
+    #bars { display:grid; gap:8px; max-height:440px; overflow:auto; }
+    .bar-row { display:grid; grid-template-columns:minmax(90px,1fr) minmax(30px,2fr) minmax(68px,auto); align-items:center; gap:8px; font-size:13px; }
+    .bar-row > span { overflow-wrap:anywhere; }
+    .bar-value { text-align:right; }
+    .bar-track { height:13px; border-radius:4px; background:var(--soft); overflow:hidden; }
+    .bar-fill { height:100%; border-radius:inherit; background:var(--accent); }
+    .canvas-wrap { width:100%; }
+    canvas { display:block; width:100%; height:240px; }
+    #legend { list-style:none; display:flex; flex-wrap:wrap; gap:8px 16px; margin:10px 0 0; padding:0; font-size:13px; }
+    #legend li { display:flex; align-items:center; gap:6px; }
+    .swatch { flex:none; width:10px; height:10px; border-radius:3px; }
+    .plot-summary { margin-top:15px; }
+    .plot-summary summary { cursor:pointer; color:var(--accent); font-weight:700; }
+    .table-scroll { overflow:auto; max-height:500px; margin-top:10px; border:1px solid var(--border); border-radius:8px; }
+    table { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; }
+    th, td { padding:9px 10px; text-align:left; vertical-align:top; border-bottom:1px solid var(--border); }
+    tr:last-child td { border-bottom:0; }
+    th { position:sticky; top:0; background:var(--soft); z-index:1; }
+    th button { background:none; border:none; padding:0; min-height:0; border-radius:0; text-align:left; justify-content:flex-start; }
+    th[aria-sort="ascending"] button::after { content:"↑"; margin-left:5px; }
+    th[aria-sort="descending"] button::after { content:"↓"; margin-left:5px; }
+    .detail-table { min-width:900px; }
+    .detail-table td { min-width:95px; }
+    .detail-table td:nth-child(2) { min-width:170px; max-width:300px; overflow-wrap:anywhere; }
+    .pagination { margin-top:10px; }
+    .pagination select { width:auto; min-height:34px; }
+    @media (max-width:560px) {
+      main { padding:16px 10px; }
+      .panel,.card { padding:12px; }
+      .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+      .bar-row { grid-template-columns:minmax(85px,1.3fr) minmax(26px,1fr) minmax(65px,auto); }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="sgi.html">← Заявки для СГИ</a>
+  <header>
+    <h1>Анализ заявок</h1>
+    <div class="actions">
+      <a class="button" id="sheetLink" target="_blank" rel="noopener" hidden>Открыть таблицу</a>
+      <button type="button" id="refresh">Обновить</button>
+    </div>
+  </header>
+
+  <p class="panel" id="loadState" role="status">Загружаем заявки…</p>
+  <div id="dashboard" hidden>
+    <section class="panel" aria-labelledby="filtersTitle">
+      <div class="section-heading">
+        <h2 id="filtersTitle">Фильтры</h2>
+        <button type="button" id="reset">Сбросить фильтры</button>
+      </div>
+      <div class="fields">
+        <label class="field">Месяц создания<select id="month"><option value="">Все месяцы</option></select></label>
+        <label class="field">Создана с<input type="date" id="dateFrom"></label>
+        <label class="field">Создана по<input type="date" id="dateTo"></label>
+        <label class="field">Поиск<input type="search" id="search" placeholder="Например, холодильник"></label>
+      </div>
+      <div class="fields" id="facets"></div>
+      <p class="note error" id="filterError" role="status" hidden>Дата окончания должна быть не раньше даты начала.</p>
+    </section>
+
+    <section class="cards" id="cards" aria-label="Сводка по выбранным заявкам"></section>
+
+    <section class="panel" aria-labelledby="chartTitle">
+      <div class="section-heading">
+        <h2 id="chartTitle">Диаграмма</h2>
+        <button type="button" id="exportSummary">Скачать сводку CSV</button>
+      </div>
+      <div class="fields chart-controls">
+        <label class="field">Показатель
+          <select id="metric">
+            <option value="count">Количество заявок</option>
+            <option value="accept">Время до принятия</option>
+            <option value="close">Время до закрытия</option>
+            <option value="work">Время в работе</option>
+          </select>
+        </label>
+        <label class="field">Группировка<select id="group"></select></label>
+        <label class="field">Тип диаграммы
+          <select id="chartType">
+            <option value="bar">Столбчатая</option>
+            <option value="line">Линейная по датам</option>
+            <option value="donut">Кольцевая по количеству</option>
+          </select>
+        </label>
+        <label class="field">Расчёт времени
+          <select id="method" disabled><option value="average">Среднее</option><option value="median">Медиана</option></select>
+        </label>
+      </div>
+      <div id="chartVisual">
+        <p id="chartEmpty" class="muted" hidden>Нет данных для выбранного показателя.</p>
+        <div id="bars" aria-hidden="true"></div>
+        <div class="canvas-wrap" id="canvasWrap" hidden><canvas id="canvas" aria-hidden="true"></canvas></div>
+        <ul id="legend" aria-hidden="true"></ul>
+      </div>
+      <p class="note">Сроки рассчитаны в календарном времени по заполненным отметкам. Время в работе считается от принятия до закрытия.</p>
+      <details class="plot-summary" id="summaryDetails">
+        <summary>Значения диаграммы</summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Значения диаграммы">
+          <table><thead id="summaryHead"></thead><tbody id="summaryBody"></tbody></table>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="requestsTitle">
+      <div class="section-heading">
+        <div>
+          <h2 id="requestsTitle">Заявки по фильтрам</h2>
+          <p class="muted" id="resultCount" role="status"></p>
+        </div>
+        <button class="primary" type="button" id="exportRows">Скачать заявки CSV</button>
+      </div>
+      <div class="table-scroll" id="detailScroll" tabindex="0" role="region" aria-label="Заявки по фильтрам">
+        <table class="detail-table"><thead id="detailHead"></thead><tbody id="detailBody"></tbody></table>
+      </div>
+      <div class="pagination" id="pagination">
+        <label class="muted">Строк на странице <select id="pageSize"><option>25</option><option>50</option><option>100</option></select></label>
+        <div class="actions">
+          <button type="button" id="prev" aria-label="Предыдущая страница">←</button>
+          <span class="muted" id="pageLabel"></span>
+          <button type="button" id="next" aria-label="Следующая страница">→</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

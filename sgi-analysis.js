@@ -12,7 +12,14 @@
   const durations = {
     accept: 'Время до принятия', close: 'Время до закрытия', work: 'Время в работе'
   };
-  const columns = [...Object.keys(fields), ...Object.keys(durations)];
+  const columns = [...Object.keys(fields), ...Object.keys(durations), 'age'];
+  const methods = { median: 'медиана', p90: '90-й процентиль', average: 'среднее' };
+  const queueBands = [
+    { label: 'Меньше суток', from: 0, to: 1440 },
+    { label: 'От 1 до 3 дней', from: 1440, to: 4320 },
+    { label: 'От 3 до 7 дней', from: 4320, to: 10080 },
+    { label: '7 дней и больше', from: 10080, to: Infinity }
+  ];
   const dateFields = ['created', 'accepted', 'closed'];
   const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
   const calendar = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
@@ -25,6 +32,13 @@
 
   let rows = [];
   let filtered = [];
+  let matching = [];
+  let accepted = [];
+  let closed = [];
+  let queue = [];
+  let flow = [];
+  let drill = 'created';
+  let activePeriod = '30';
   let groups = [];
   let sortKey = 'created';
   let sortDirection = -1;
@@ -37,7 +51,7 @@
   }
 
   function fieldLabel(key) {
-    return fields[key] || durations[key] || timeGroups[key];
+    return fields[key] || durations[key] || timeGroups[key] || 'Возраст открытой заявки';
   }
 
   function dateStamp(value) {
@@ -80,6 +94,28 @@
       row.searchText = Object.keys(fields).map(key => row[key]).join(' ').toLowerCase();
       return row;
     }).filter(Boolean);
+  }
+
+  function moscowNow() {
+    // All timestamps on this sheet are recorded in Moscow local time (UTC+3).
+    return Date.now() + 180 * minuteMs;
+  }
+
+  function isQueue(row) {
+    return row.status === 'Открыта' || row.status === 'В работе';
+  }
+
+  function dateFromKey(key) {
+    return Date.parse(key + 'T00:00:00Z');
+  }
+
+  function choosePeriod(days) {
+    activePeriod = days;
+    const today = moscowNow();
+    byId('month').value = '';
+    byId('dateFrom').value = days === 'all' ? '' : dateKey(today - (Number(days) - 1) * dayMs);
+    byId('dateTo').value = days === 'all' ? '' : dateKey(today);
+    applyFilters();
   }
 
   function showSourceLink() {
@@ -153,23 +189,61 @@
     });
   }
 
-  function applyFilters() {
+  function renderFilterChips() {
+    byId('filterChips').replaceChildren(...dimensions.flatMap(key =>
+      [...selection[key]].map(value => {
+        const label = fields[key] + ' · ' + (value || 'Не указано');
+        const chip = element('button', label + ' ×');
+        chip.type = 'button';
+        chip.className = 'filter-chip';
+        chip.setAttribute('aria-label', 'Убрать фильтр ' + label);
+        chip.addEventListener('click', () => {
+          selection[key].delete(value);
+          refreshOptions();
+          applyFilters();
+          const chips = byId('filterChips');
+          (chips.firstElementChild || byId('reset')).focus();
+        });
+        return chip;
+      })
+    ));
+  }
+
+  function selectedDates() {
     const month = byId('month').value;
-    const from = byId('dateFrom').value;
-    const to = byId('dateTo').value;
+    if (!month) return [byId('dateFrom').value, byId('dateTo').value];
+    const end = new Date(dateFromKey(month + '-01'));
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    return [month + '-01', dateKey(end.valueOf())];
+  }
+
+  function applyFilters() {
+    const [from, to] = selectedDates();
     const query = byId('search').value.toLowerCase().trim();
-    const invalid = from && to && from > to;
+    const invalid = Boolean(from && to && from > to);
     byId('filterError').hidden = !invalid;
-    byId('dateTo').setAttribute('aria-invalid', String(Boolean(invalid)));
-    filtered = invalid ? [] : rows.filter(row =>
-      (!month || row.month === month) &&
-      (!from || (row.day && row.day >= from)) &&
-      (!to || (row.day && row.day <= to)) &&
+    byId('dateTo').setAttribute('aria-invalid', String(invalid));
+    byId('periods').querySelectorAll('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.days === activePeriod));
+    });
+    const inPeriod = key => !invalid && ((!from && !to) || (key && (!from || key >= from) && (!to || key <= to)));
+    const now = moscowNow();
+    matching = rows.filter(row =>
       dimensions.every(key => !selection[key].size || selection[key].has(row[key])) &&
       (!query || row.searchText.includes(query))
     );
+    filtered = matching.filter(row => inPeriod(row.day));
+    accepted = matching.filter(row => row.accept !== null && inPeriod(dateKey(row.times.accepted)));
+    closed = matching.filter(row => row.times.closed !== null && row.status.startsWith('Выполнена') &&
+      inPeriod(dateKey(row.times.closed)));
+    queue = matching.filter(isQueue);
+    queue.forEach(row => { row.age = duration(row.times.created, now); });
+    flow = invalid ? [] : groupFlow(from, to);
     page = 1;
-    renderCards();
+    renderFilterChips();
+    renderCards(invalid);
+    renderFlow(invalid);
+    renderQueue();
     renderChart();
     renderRows();
   }
@@ -184,36 +258,149 @@
   }
 
   function stats(list, key) {
-    if (key === 'count') return { average: list.length, median: list.length, measured: list.length };
-    const values = list.map(row => row[key]).filter(value => value !== null).sort((a, b) => a - b);
+    if (key === 'count') return { average: list.length, median: list.length, p90: list.length, measured: list.length };
+    const values = list.map(row => row[key]).filter(Number.isFinite).sort((a, b) => a - b);
     const measured = values.length;
     const mid = Math.floor(measured / 2);
     return {
       average: measured ? values.reduce((sum, value) => sum + value, 0) / measured : null,
       median: measured ? (values[mid] + values[Math.floor((measured - 1) / 2)]) / 2 : null,
+      p90: measured ? values[Math.ceil(measured * 0.9) - 1] : null,
       measured
     };
   }
 
-  function card(label, value, note) {
+  function openDrill(key) {
+    drill = key;
+    page = 1;
+    sortKey = (key === 'closed' || key === 'worked') ? 'closed' : key === 'accepted' ? 'accepted' :
+      key === 'created' ? 'created' : 'age';
+    sortDirection = -1;
+    renderRows();
+    byId('detailScroll').scrollTop = 0;
+    byId('requestsTitle').focus();
+  }
+
+  function card(label, value, note, key, enabled) {
     const article = element('article');
     article.className = 'card';
     const detail = element('p', note);
     detail.className = 'muted';
-    article.append(element('h3', label), element('strong', value), detail);
+    const button = element('button');
+    button.type = 'button';
+    button.disabled = !enabled;
+    button.setAttribute('aria-label', label + ' · ' + value + '. Показать заявки');
+    button.append(element('strong', value));
+    button.addEventListener('click', () => openDrill(key));
+    article.append(element('h3', label), button, detail);
     return article;
   }
 
-  function renderCards() {
-    const completed = filtered.filter(row => row.status.startsWith('Выполнена')).length;
+  function timingCard(label, list, key, note) {
+    const { median, p90, measured } = stats(list, key);
+    const tail = measured ? ' · 90% уложились в ' + describeTime(p90) : '';
+    return card(label, describeTime(median), note + ' · ' + number.format(measured) + ' замеров' + tail,
+      key === 'accept' ? 'accepted' : key === 'work' ? 'worked' : 'closed', measured > 0);
+  }
+
+  function renderCards(invalid) {
+    const count = list => invalid ? '—' : number.format(list.length);
     byId('cards').replaceChildren(
-      card('Всего заявок', number.format(filtered.length), number.format(completed) + ' выполнено'),
-      ...Object.entries(durations).map(([key, label]) => {
-        const { average, median, measured } = stats(filtered, key);
-        return card(label, describeTime(average), 'Среднее · медиана ' + describeTime(median) +
-          ' · ' + number.format(measured) + ' из ' + number.format(filtered.length));
-      })
+      card('Создано', count(filtered), 'По дате создания', 'created', filtered.length > 0),
+      card('Закрыто', count(closed), 'По отметке закрытия', 'closed', closed.length > 0),
+      card('В очереди', number.format(queue.length), 'Открыта или в работе · все даты', 'queue', queue.length > 0),
+      timingCard('До принятия · медиана', accepted, 'accept', 'По отметке принятия'),
+      timingCard('До закрытия · медиана', closed, 'close', 'По отметке закрытия'),
+      timingCard('Время в работе · медиана', closed, 'work', 'От принятия до закрытия')
     );
+  }
+
+  function queueBandRows(index) {
+    const { from, to } = queueBands[index];
+    return queue.filter(row => row.age !== null && row.age >= from && row.age < to);
+  }
+
+  function renderQueue() {
+    const started = queue.filter(row => row.status === 'В работе').length;
+    byId('queueInfo').textContent = queue.length ?
+      'Ожидают принятия: ' + number.format(queue.length - started) + ' · в работе: ' + number.format(started) :
+      'По выбранным фильтрам открытых заявок нет.';
+    const bands = queueBands.map(({ label }, index) => [label, queueBandRows(index).length, String(index)]);
+    const unknown = queue.filter(row => row.age === null).length;
+    if (unknown) bands.push(['Без корректной даты', unknown, 'unknown']);
+    byId('queueList').replaceChildren(...bands.map(([label, total, key]) => {
+      const button = element('button');
+      button.type = 'button';
+      button.disabled = !total;
+      button.dataset.band = key;
+      button.append(element('span', label), element('strong', number.format(total)));
+      button.addEventListener('click', () => openDrill(key));
+      return button;
+    }));
+  }
+
+  function listView() {
+    if (drill === 'closed') return ['Закрытые за период', closed];
+    if (drill === 'worked') return ['Закрытые за период · время в работе', closed.filter(row => row.work !== null)];
+    if (drill === 'accepted') return ['Принятые в работу за период', accepted];
+    if (drill === 'queue') return ['Текущая очередь', queue];
+    if (drill === 'unknown') return ['Текущая очередь · без корректной даты', queue.filter(row => row.age === null)];
+    if (drill in queueBands) return ['Текущая очередь · ' + queueBands[drill].label.toLowerCase(), queueBandRows(drill)];
+    return ['Созданные за период', filtered];
+  }
+
+  function groupFlow(from, to) {
+    const events = [
+      ...filtered.filter(row => row.day).map(row => [row.day, 'value']),
+      ...closed.map(row => [dateKey(row.times.closed), 'closed'])
+    ];
+    if (!events.length) return [];
+    const dates = events.map(([day]) => day).sort();
+    const start = dateFromKey(from || dates[0]);
+    const end = dateFromKey(to || dates.at(-1));
+    const days = (end - start) / dayMs + 1;
+    const step = days <= 31 ? 1 : 7;
+    const byMonth = days > 120;
+    const bucket = date => byMonth ? dateKey(date).slice(0, 7) :
+      dateKey(start + Math.floor((date - start) / dayMs / step) * step * dayMs);
+    const points = new Map();
+    const first = byMonth ? dateFromKey(dateKey(start).slice(0, 7) + '-01') : start;
+    for (let date = first; date <= end;) {
+      const key = bucket(date);
+      const short = day => groupLabel(dateKey(day), 'day');
+      const last = Math.min(end, date + (step - 1) * dayMs);
+      const label = byMonth ? monthLabel(key) : date === last ? short(date) : short(date) + ' – ' + short(last);
+      points.set(key, { key, label, value: 0, closed: 0 });
+      if (byMonth) {
+        const next = new Date(date);
+        next.setUTCMonth(next.getUTCMonth() + 1);
+        date = next.valueOf();
+      } else {
+        date += step * dayMs;
+      }
+    }
+    events.forEach(([day, event]) => { points.get(bucket(dateFromKey(day)))[event]++; });
+    return [...points.values()];
+  }
+
+  function renderFlow(invalid) {
+    const created = flow.reduce((sum, point) => sum + point.value, 0);
+    const completed = flow.reduce((sum, point) => sum + point.closed, 0);
+    const balance = created - completed;
+    const undated = filtered.length - created;
+    const excluded = undated ? ' · без даты создания ' + number.format(undated) : '';
+    byId('flowBalance').textContent = invalid ? 'Укажите корректные границы периода.' : flow.length ?
+      'Создано ' + number.format(created) + ' · закрыто ' + number.format(completed) +
+      ' · разница ' + (balance > 0 ? '+' : '') + number.format(balance) + excluded :
+      'За этот период нет заявок с отметками создания или закрытия' + excluded + '.';
+    byId('flowWrap').hidden = byId('flowLegend').hidden = byId('flowDetails').hidden = !flow.length;
+    byId('exportFlow').disabled = !flow.length;
+    byId('flowBody').replaceChildren(...flow.map(point => tableRow([point.label, point.value, point.closed])));
+    drawFlow();
+  }
+
+  function drawFlow() {
+    if (flow.length) renderLine(flow, value => number.format(value), true, 'flowCanvas', ['value', 'closed']);
   }
 
   function monthLabel(key) {
@@ -229,7 +416,7 @@
 
   function metricLabel(metric, method) {
     if (metric === 'count') return 'Количество заявок';
-    return durations[metric] + ' (' + (method === 'median' ? 'медиана' : 'среднее') + ')';
+    return durations[metric] + ' (' + methods[method] + ')';
   }
 
   function chartOptions() {
@@ -291,8 +478,8 @@
     }));
   }
 
-  function prepareCanvas() {
-    const canvas = byId('canvas');
+  function prepareCanvas(id = 'canvas') {
+    const canvas = byId(id);
     const { width, height } = canvas.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
     canvas.width = Math.round(width * ratio);
@@ -303,9 +490,10 @@
     return { ctx, width, height };
   }
 
-  function renderLine(points, format, integerAxis) {
-    const { ctx, width, height } = prepareCanvas();
-    const max = points.reduce((top, point) => Math.max(top, point.value ?? 0), 0);
+  function renderLine(points, format, integerAxis, canvasId = 'canvas', series = ['value']) {
+    const { ctx, width, height } = prepareCanvas(canvasId);
+    if (!width) return;
+    const max = points.reduce((top, point) => Math.max(top, ...series.map(key => point[key] ?? 0)), 0);
     const top = 14;
     const bottom = height - 33;
     const left = Math.max(43, ctx.measureText(format(max)).width + 13);
@@ -334,24 +522,27 @@
       const labelWidth = ctx.measureText(label).width;
       ctx.fillText(label, Math.min(width - labelWidth, x(index) - labelWidth / 2), height - 12);
     });
-    ctx.strokeStyle = palette[0];
-    ctx.fillStyle = palette[0];
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    points.forEach((point, index) => {
-      if (point.value === null) return;
-      if (index && points[index - 1].value !== null) ctx.lineTo(x(index), y(point.value));
-      else ctx.moveTo(x(index), y(point.value));
-    });
-    ctx.stroke();
-    if (points.length <= 120 || points.some(point => point.value === null)) {
+    series.forEach((key, seriesIndex) => {
+      ctx.strokeStyle = ctx.fillStyle = palette[seriesIndex];
+      ctx.lineWidth = 2;
+      ctx.setLineDash(seriesIndex ? [5, 4] : []);
+      ctx.beginPath();
       points.forEach((point, index) => {
-        if (point.value === null) return;
-        ctx.beginPath();
-        ctx.arc(x(index), y(point.value), points.length > 120 ? 1.5 : 3, 0, 2 * Math.PI);
-        ctx.fill();
+        if (point[key] === null) return;
+        if (index && points[index - 1][key] !== null) ctx.lineTo(x(index), y(point[key]));
+        else ctx.moveTo(x(index), y(point[key]));
       });
-    }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (points.length <= 120 || points.some(point => point[key] === null)) {
+        points.forEach((point, index) => {
+          if (point[key] === null) return;
+          ctx.beginPath();
+          ctx.arc(x(index), y(point[key]), points.length > 120 ? 1.5 : 3, 0, 2 * Math.PI);
+          ctx.fill();
+        });
+      }
+    });
   }
 
   function renderDonut(points) {
@@ -427,10 +618,10 @@
     byId('exportSummary').disabled = !groups.length;
   }
 
-  function sortedRows() {
-    return [...filtered].sort((a, b) => {
-      const left = dateFields.includes(sortKey) ? a.times[sortKey] : a[sortKey];
-      const right = dateFields.includes(sortKey) ? b.times[sortKey] : b[sortKey];
+  function sortedRows(list) {
+    return [...list].sort((a, b) => {
+      const left = (dateFields.includes(sortKey) ? a.times[sortKey] : a[sortKey]) ?? null;
+      const right = (dateFields.includes(sortKey) ? b.times[sortKey] : b[sortKey]) ?? null;
       if (left === null || right === null) return Number(left === null) - Number(right === null);
       return sortDirection * (typeof left === 'number' ? left - right : calendar.compare(left, right));
     });
@@ -438,22 +629,32 @@
 
   function renderRows() {
     const pageSize = Number(byId('pageSize').value);
-    const pages = Math.ceil(filtered.length / pageSize) || 1;
+    const [title, list] = listView();
+    byId('requestsTitle').textContent = title;
+    byId('clearDrill').hidden = drill === 'created';
+    const pages = Math.ceil(list.length / pageSize) || 1;
     const start = (page - 1) * pageSize;
-    byId('detailBody').replaceChildren(...sortedRows().slice(start, start + pageSize).map(row =>
-      tableRow(columns.map(key => key in durations ? describeTime(row[key]) : row[key] || '—'))
-    ));
+    byId('detailBody').replaceChildren(...sortedRows(list).slice(start, start + pageSize).map(row => {
+      const cells = columns.map(key => key in durations || key === 'age' ? describeTime(row[key] ?? null) : row[key] || '—');
+      const tr = tableRow(cells);
+      const status = element('span', row.status || '—');
+      const modifier = row.status === 'Открыта' ? ' status-open' :
+        row.status === 'В работе' ? ' status-working' : row.status.startsWith('Выполнена') ? ' status-done' : '';
+      status.className = 'status-badge' + modifier;
+      tr.cells[columns.indexOf('status')].replaceChildren(status);
+      return tr;
+    }));
     byId('detailHead').querySelectorAll('th').forEach(th => {
       if (th.dataset.key === sortKey) th.setAttribute('aria-sort', sortDirection > 0 ? 'ascending' : 'descending');
       else th.removeAttribute('aria-sort');
     });
-    byId('detailScroll').hidden = !filtered.length;
-    byId('pagination').hidden = !filtered.length;
-    byId('exportRows').disabled = !filtered.length;
+    byId('detailScroll').hidden = !list.length;
+    byId('pagination').hidden = !list.length;
+    byId('exportRows').disabled = !list.length;
     byId('prev').disabled = page <= 1;
     byId('next').disabled = page >= pages;
     byId('pageLabel').textContent = page + ' из ' + pages;
-    byId('resultCount').textContent = filtered.length ? number.format(filtered.length) + ' из ' + number.format(rows.length) :
+    byId('resultCount').textContent = list.length ? 'Заявок: ' + number.format(list.length) :
       rows.length ? 'По выбранным фильтрам заявок нет.' : 'В таблице заявок пока нет.';
   }
 
@@ -486,8 +687,14 @@
       rows = parseRows(await window.sgiData.loadValues('A:I'));
       refreshOptions();
       state.hidden = true;
+      const firstLoad = byId('dashboard').hidden;
       byId('dashboard').hidden = false;
-      applyFilters();
+      const updated = new Intl.DateTimeFormat('ru-RU', {
+        timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
+      });
+      byId('updated').textContent = 'Обновлено ' + updated.format(new Date()) + ' МСК';
+      if (firstLoad) choosePeriod(activePeriod);
+      else applyFilters();
     } catch (error) {
       state.classList.add('error');
       state.textContent = 'Не удалось обновить заявки. ' +
@@ -519,35 +726,51 @@
     th.append(button);
   });
 
+  byId('periods').addEventListener('click', event => {
+    const days = event.target.closest('button')?.dataset.days;
+    if (days) choosePeriod(days);
+  });
   byId('month').addEventListener('change', () => {
+    activePeriod = byId('month').value ? '' : 'all';
     byId('dateFrom').value = byId('dateTo').value = '';
     applyFilters();
   });
   ['dateFrom', 'dateTo'].forEach(id => byId(id).addEventListener('change', () => {
     byId('month').value = '';
+    activePeriod = byId('dateFrom').value || byId('dateTo').value ? '' : 'all';
     applyFilters();
   }));
   byId('search').addEventListener('input', applyFilters);
   byId('reset').addEventListener('click', () => {
-    ['month', 'dateFrom', 'dateTo', 'search'].forEach(id => { byId(id).value = ''; });
+    byId('search').value = '';
+    drill = 'created';
+    sortKey = 'created';
+    sortDirection = -1;
     dimensions.forEach(key => {
       selection[key].clear();
       facets[key].details.open = false;
     });
     refreshOptions();
-    applyFilters();
+    choosePeriod('30');
   });
   ['chartType', 'group', 'metric', 'method'].forEach(id => byId(id).addEventListener('change', renderChart));
   new ResizeObserver(() => {
     if (!byId('canvasWrap').hidden) drawChart(chartOptions());
   }).observe(byId('canvasWrap'));
+  new ResizeObserver(drawFlow).observe(byId('flowWrap'));
+  byId('clearDrill').addEventListener('click', () => openDrill('created'));
   byId('pageSize').addEventListener('change', () => { page = 1; renderRows(); });
   byId('prev').addEventListener('click', () => { page--; renderRows(); byId('detailScroll').scrollTop = 0; });
   byId('next').addEventListener('click', () => { page++; renderRows(); byId('detailScroll').scrollTop = 0; });
   byId('refresh').addEventListener('click', load);
   byId('exportRows').addEventListener('click', () => {
-    downloadCsv('sgi-заявки.csv', columns.map(key => fieldLabel(key) + (key in durations ? ', мин' : '')),
-      sortedRows().map(row => columns.map(key => row[key])));
+    const [, list] = listView();
+    downloadCsv('sgi-заявки.csv', columns.map(key => fieldLabel(key) + (key in durations || key === 'age' ? ', мин' : '')),
+      sortedRows(list).map(row => columns.map(key => row[key])));
+  });
+  byId('exportFlow').addEventListener('click', () => {
+    downloadCsv('sgi-динамика.csv', ['Дата или период', 'Создано', 'Закрыто'],
+      flow.map(({ label, value, closed }) => [label, value, closed]));
   });
   byId('exportSummary').addEventListener('click', () => {
     const options = chartOptions();

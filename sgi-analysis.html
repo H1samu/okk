@@ -26,7 +26,37 @@
     .back:hover { text-decoration:underline; }
     header, .section-heading, .pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
     header { margin-bottom:18px; }
-    h1 { font-size:clamp(23px,4vw,32px); margin:0; }
+    h1 { font-size:clamp(26px,4vw,36px); margin:0; letter-spacing:-.035em; }
+    .header-copy { display:grid; gap:4px; }
+    .periods { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+    .periods button { min-height:32px; padding:4px 11px; font-size:13px; }
+    .periods button[aria-pressed="true"], .filter-chip { background:var(--soft); border-color:var(--accent); }
+    .filter-chip { min-height:30px; padding:4px 10px; font-size:12px; }
+    .advanced { margin-top:12px; }
+    .advanced > summary, .report > summary { cursor:pointer; color:var(--accent); font-weight:800; }
+    .filter-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .filter-chips:empty { display:none; }
+    .overview { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:14px; align-items:start; }
+    .flow-legend { display:flex; flex-wrap:wrap; gap:6px 16px; margin:9px 0 0; }
+    .flow-legend span { display:inline-flex; align-items:center; gap:6px; }
+    .queue-list { display:grid; gap:6px; margin-top:11px; }
+    .queue-list button {
+      width:100%; justify-content:space-between; border-color:var(--border); border-radius:8px;
+      text-align:left; color:var(--text); font-weight:600;
+    }
+    .queue-list button strong { color:var(--accent); }
+    .queue-list button[data-band="3"] strong { color:#9c3b34; }
+    .card button { justify-content:flex-start; border:0; border-radius:4px; padding:0; min-height:0; width:fit-content; text-align:left; }
+    .card button:disabled { opacity:1; }
+    .card button strong { font-size:inherit; }
+    .card button { font-size:clamp(19px,2.4vw,27px); }
+    .report[open] > summary { margin-bottom:13px; }
+    .status-badge { display:inline-block; padding:2px 6px; border-radius:6px; background:var(--bg); font-size:12px; }
+    .status-open { color:#9c3b34; background:#fbebe9; }
+    .status-working { color:#765611; background:#fdf3d8; }
+    .status-done { color:#286b3b; background:#e8f5ea; }
+    #requestActions { align-self:center; }
+    @media (max-width:760px) { .overview { grid-template-columns:minmax(0,1fr); gap:0; } }
     h2 { font-size:18px; margin:0; }
     h3 { font-size:13px; margin:0; }
     p { margin:0; }
@@ -105,7 +135,10 @@
 <main>
   <a class="back" href="sgi.html">← Заявки для СГИ</a>
   <header>
-    <h1>Анализ заявок</h1>
+    <div class="header-copy">
+      <h1>Анализ заявок</h1>
+      <p class="muted" id="updated" aria-live="polite"></p>
+    </div>
     <div class="actions">
       <a class="button" id="sheetLink" target="_blank" rel="noopener" hidden>Открыть таблицу</a>
       <button type="button" id="refresh">Обновить</button>
@@ -116,24 +149,63 @@
   <div id="dashboard" hidden>
     <section class="panel" aria-labelledby="filtersTitle">
       <div class="section-heading">
-        <h2 id="filtersTitle">Фильтры</h2>
+        <h2 id="filtersTitle">Период и фильтры</h2>
         <button type="button" id="reset">Сбросить фильтры</button>
       </div>
+      <div class="periods" id="periods" role="group" aria-label="Быстрый выбор периода">
+        <button type="button" data-days="7" aria-pressed="false">7 дней</button>
+        <button type="button" data-days="30" aria-pressed="true">30 дней</button>
+        <button type="button" data-days="90" aria-pressed="false">90 дней</button>
+        <button type="button" data-days="all" aria-pressed="false">Весь период</button>
+      </div>
       <div class="fields">
-        <label class="field">Месяц создания<select id="month"><option value="">Все месяцы</option></select></label>
-        <label class="field">Создана с<input type="date" id="dateFrom"></label>
-        <label class="field">Создана по<input type="date" id="dateTo"></label>
+        <label class="field">Месяц<select id="month"><option value="">Все месяцы</option></select></label>
+        <label class="field">С даты<input type="date" id="dateFrom"></label>
+        <label class="field">По дату<input type="date" id="dateTo"></label>
         <label class="field">Поиск<input type="search" id="search" placeholder="Например, холодильник"></label>
       </div>
-      <div class="fields" id="facets"></div>
+      <details class="advanced">
+        <summary>Участки, оборудование, заявители и статусы</summary>
+        <div class="fields" id="facets"></div>
+      </details>
+      <div class="filter-chips" id="filterChips" role="group" aria-label="Активные фильтры"></div>
       <p class="note error" id="filterError" role="status" hidden>Дата окончания должна быть не раньше даты начала.</p>
     </section>
 
     <section class="cards" id="cards" aria-label="Сводка по выбранным заявкам"></section>
 
-    <section class="panel" aria-labelledby="chartTitle">
+    <div class="overview">
+      <section class="panel" aria-labelledby="flowTitle">
+        <div class="section-heading">
+          <h2 id="flowTitle">Создано и закрыто</h2>
+          <button type="button" id="exportFlow">Скачать динамику CSV</button>
+        </div>
+        <p class="muted note" id="flowBalance"></p>
+        <div class="canvas-wrap" id="flowWrap" hidden><canvas id="flowCanvas" aria-hidden="true"></canvas></div>
+        <div class="flow-legend muted" id="flowLegend" aria-hidden="true" hidden>
+          <span><i class="swatch" style="background:#3a5a52"></i>Создано</span>
+          <span><i class="swatch" style="background:#487a89"></i>Закрыто</span>
+        </div>
+        <details class="plot-summary" id="flowDetails" hidden>
+          <summary>Значения по датам</summary>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Заявки по датам">
+            <table><thead><tr><th scope="col">Дата или период</th><th scope="col">Создано</th><th scope="col">Закрыто</th></tr></thead><tbody id="flowBody"></tbody></table>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="queueTitle">
+        <h2 id="queueTitle">Текущая очередь</h2>
+        <p class="note muted" id="queueInfo"></p>
+        <div class="queue-list" id="queueList"></div>
+        <p class="note muted">Возраст считается от создания. Очередь учитывает все даты, а фильтры по заявкам продолжают действовать.</p>
+      </section>
+    </div>
+
+    <details class="panel report" id="customReport">
+      <summary>Конструктор отчёта</summary>
       <div class="section-heading">
-        <h2 id="chartTitle">Диаграмма</h2>
+        <p class="muted">Заявки, созданные за выбранный период</p>
         <button type="button" id="exportSummary">Скачать сводку CSV</button>
       </div>
       <div class="fields chart-controls">
@@ -154,7 +226,7 @@
           </select>
         </label>
         <label class="field">Расчёт времени
-          <select id="method" disabled><option value="average">Среднее</option><option value="median">Медиана</option></select>
+          <select id="method" disabled><option value="median">Медиана</option><option value="p90">90-й процентиль</option><option value="average">Среднее</option></select>
         </label>
       </div>
       <div id="chartVisual">
@@ -170,17 +242,20 @@
           <table><thead id="summaryHead"></thead><tbody id="summaryBody"></tbody></table>
         </div>
       </details>
-    </section>
+    </details>
 
     <section class="panel" aria-labelledby="requestsTitle">
       <div class="section-heading">
         <div>
-          <h2 id="requestsTitle">Заявки по фильтрам</h2>
+          <h2 id="requestsTitle" tabindex="-1">Созданные заявки</h2>
           <p class="muted" id="resultCount" role="status"></p>
         </div>
-        <button class="primary" type="button" id="exportRows">Скачать заявки CSV</button>
+        <div class="actions" id="requestActions">
+          <button type="button" id="clearDrill" hidden>Вернуться к созданным</button>
+          <button class="primary" type="button" id="exportRows">Скачать заявки CSV</button>
+        </div>
       </div>
-      <div class="table-scroll" id="detailScroll" tabindex="0" role="region" aria-label="Заявки по фильтрам">
+      <div class="table-scroll" id="detailScroll" tabindex="0" role="region" aria-labelledby="requestsTitle">
         <table class="detail-table"><thead id="detailHead"></thead><tbody id="detailBody"></tbody></table>
       </div>
       <div class="pagination" id="pagination">

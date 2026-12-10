@@ -1,5 +1,4 @@
 (() => {
-  const sourceModeKey = 'hismar.journalCatalogSource';
   const cacheKey = 'hismar.journalCatalog.master.v1';
   const cacheLifetime = 2 * 60 * 1000;
   const masterId = '1feY2Xrx9IU0Jm62sR15js-7_CVtt4j9Me-z7aAK-ams';
@@ -16,15 +15,6 @@
     'formUrlPrefillQR', 'fillFrequency'
   ];
   let catalogRequest;
-
-  const mode = new URLSearchParams(location.search).get('catalog');
-  let useMaster = mode !== 'json';
-  try {
-    if (mode === 'master' || mode === 'json') sessionStorage.setItem(sourceModeKey, mode);
-    useMaster = sessionStorage.getItem(sourceModeKey) !== 'json';
-  } catch {
-    // The explicit URL still works when browser storage is disabled.
-  }
 
   function cell(value) {
     const text = String(value ?? '').trim();
@@ -118,28 +108,32 @@
   }
 
   function readMasterCache() {
-    try {
-      const entry = JSON.parse(sessionStorage.getItem(cacheKey));
-      if (entry?.expiresAt > Date.now() && Array.isArray(entry.journals) && entry.journals.length) {
-        return entry.journals;
+    for (const storage of ['localStorage', 'sessionStorage']) {
+      try {
+        const entry = JSON.parse(window[storage].getItem(cacheKey));
+        if (Number.isFinite(entry?.expiresAt) && Array.isArray(entry.journals) && entry.journals.length) {
+          return entry;
+        }
+      } catch {
+        // The catalog can still be fetched with browser storage disabled.
       }
-    } catch {
-      // The catalog can still be fetched with browser storage disabled.
     }
     return null;
   }
 
   function cacheMaster(journals) {
-    try {
-      sessionStorage.setItem(cacheKey, JSON.stringify({journals, expiresAt: Date.now() + cacheLifetime}));
-    } catch {
-      // A full or disabled browser cache does not affect the current request.
+    const entry = JSON.stringify({journals, expiresAt: Date.now() + cacheLifetime});
+    for (const storage of ['localStorage', 'sessionStorage']) {
+      try {
+        window[storage].setItem(cacheKey, entry);
+        return;
+      } catch {
+        // A disabled or full cache does not affect the current request.
+      }
     }
   }
 
   async function readMaster(options) {
-    const cached = options?.cache === 'no-cache' ? null : readMasterCache();
-    if (cached) return cached;
     const query = new URLSearchParams({key: apiKey, valueRenderOption: 'UNFORMATTED_VALUE'});
     for (const range of ranges) query.append('ranges', range);
     const url = 'https://sheets.googleapis.com/v4/spreadsheets/' + masterId + '/values:batchGet?' + query;
@@ -155,18 +149,21 @@
   }
 
   async function loadCatalog(options) {
-    if (useMaster) {
-      try {
-        const journals = await readMaster(options);
-        document.documentElement.dataset.journalCatalogSource = 'master';
-        return journals;
-      } catch (error) {
-        console.warn('Каталог мастер-таблицы недоступен. Используется резервный каталог.', error.message);
-      }
+    const cached = readMasterCache();
+    if (options?.cache !== 'no-cache' && cached?.expiresAt > Date.now()) {
+      document.documentElement.dataset.journalCatalogSource = 'master';
+      return cached.journals;
     }
-    const journals = await fetchJson('journals.json', options);
-    document.documentElement.dataset.journalCatalogSource = useMaster ? 'json-fallback' : 'json';
-    return journals;
+    try {
+      const journals = await readMaster(options);
+      document.documentElement.dataset.journalCatalogSource = 'master';
+      return journals;
+    } catch (error) {
+      if (!cached) throw error;
+      document.documentElement.dataset.journalCatalogSource = 'master-cache';
+      console.warn('Мастер-таблица недоступна. Показана последняя загруженная версия каталога.', error.message);
+      return cached.journals;
+    }
   }
 
   window.loadJournalCatalog = options => {

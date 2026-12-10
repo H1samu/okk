@@ -896,6 +896,7 @@
       <h2 id="resultsTitle">Все документы</h2>
       <button class="reset-btn" id="resetBtn" type="button">Сбросить фильтр</button>
     </div>
+    <p class="empty-state" id="journalCatalogNotice" role="status" hidden>Мастер-таблица недоступна. Показана последняя загруженная версия каталога.</p>
     <div class="journal-list" id="journalList">
       <div class="loading-state">Загрузка...</div>
     </div>
@@ -1044,6 +1045,8 @@ function renderUser(){
 
   loadJournalCatalog()
     .then(data => {
+      document.getElementById('journalCatalogNotice').hidden =
+        document.documentElement.dataset.journalCatalogSource !== 'master-cache';
       allJournals = data;
       journals = visible(allJournals).map(normalizeTags);
       updateFavBadge();

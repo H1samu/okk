@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <script src="auth-guard.js"></script>
+<script src="journal-catalog.js"></script>
   <script>
   if(!window.gcheckUser || (window.gcheckUser.type || '').trim().toLowerCase() !== 'администратор'){
     location.replace('index.html');
@@ -402,8 +403,7 @@
   const rowCount = document.getElementById('rowCount');
   const searchInput = document.getElementById('searchInput');
 
-  fetch('journals.json')
-    .then(r => r.json())
+  loadJournalCatalog()
     .then(data => {
       journals = data.map(j => Object.assign({}, j, {
         tags: (j.tags || []).map(t => t === 'Учет' ? 'Учёт' : t)
@@ -411,7 +411,7 @@
       draw();
     })
     .catch(() => {
-      masterList.innerHTML = '<div class="empty-state">Не удалось загрузить journals.json.</div>';
+      masterList.innerHTML = '<div class="empty-state">Не удалось загрузить каталог журналов.</div>';
     });
 
     function qrDownloadUrl(driveId){

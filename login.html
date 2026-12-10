@@ -438,7 +438,6 @@
 
       if(d.ok){
         done = true;
-        fetch('journals.json').catch(() => {});
         localStorage.setItem(AUTH_KEY, JSON.stringify({
           token: d.token, name: d.name, type: d.type, position: d.position, allowed: d.allowed,
           blocks: d.blocks, exp: d.expiresAt, checkedAt: Date.now()

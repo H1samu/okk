@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Журналы — Hismar Check</title>
 <script src="auth-guard.js"></script>
+<script src="journal-catalog.js"></script>
 <script src="favorites.js"></script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3a5a52">
@@ -1041,11 +1042,7 @@ function renderUser(){
     }
   });
 
-  fetch('journals.json')
-    .then(r => {
-      if(!r.ok) throw new Error('network');
-      return r.json();
-    })
+  loadJournalCatalog()
     .then(data => {
       allJournals = data;
       journals = visible(allJournals).map(normalizeTags);
@@ -1054,7 +1051,7 @@ function renderUser(){
       renderList();
     })
     .catch(() => {
-      journalList.innerHTML = '<div class="empty-state">Не удалось загрузить journals.json. Проверьте, что файл лежит рядом с index.html.</div>';
+      journalList.innerHTML = '<div class="empty-state">Не удалось загрузить каталог журналов.</div>';
     });
 
   // Единое написание тега «Учёт» (в данных может встречаться «Учет»)

@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <script src="auth-guard.js"></script>
+<script src="journal-catalog.js"></script>
 <script>
   if(!window.gcheckUser || (window.gcheckUser.type || '').trim().toLowerCase() !== 'администратор'){
     location.replace('index.html');
@@ -273,7 +274,7 @@ function buildStat(compact, today){
 }
 
   function evaluate(freq, s){
-    if(!freq) return { status:'nofreq', note:'Укажите fillFrequency в journals.json' };
+    if(!freq) return { status:'nofreq', note:'Укажите периодичность в каталоге' };
     if(s.total === 0){
       return { status: freq === 'Произвольно' ? 'free' : 'nodata', note:'В таблице нет записей' };
     }
@@ -365,11 +366,9 @@ async function loadAll(force){
 
   let journals;
   try{
-    const r = await fetch('journals.json', { cache:'no-cache' });
-    if(!r.ok) throw new Error('http ' + r.status);
-    journals = await r.json();
+    journals = await loadJournalCatalog({ cache:'no-cache' });
   } catch(e){
-    contentEl.innerHTML = '<div class="state-box error">Не удалось загрузить journals.json</div>';
+    contentEl.innerHTML = '<div class="state-box error">Не удалось загрузить каталог журналов</div>';
     loading = false; refreshBtn.disabled = false; return;
   }
 

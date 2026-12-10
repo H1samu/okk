@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <script src="auth-guard.js"></script>
+<script src="journal-catalog.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Журнал — Hismar Check</title>
@@ -414,8 +415,7 @@
     titleEl.textContent = 'Журнал не указан';
     showError('В адресе страницы нет параметра ?id=... — вернитесь в каталог и откройте журнал через карточку.');
   } else {
-    fetch('journals.json')
-      .then(r => r.json())
+    loadJournalCatalog()
       .then(all => {
         journal = all.find(j => j.id === journalId);
         const a = window.gcheckUser.allowed;
@@ -424,7 +424,7 @@
         }
         if(!journal){
           titleEl.textContent = 'Журнал не найден';
-          showError(`Не найдена запись с id "${journalId}" в journals.json.`);
+          showError(`Не найдена запись с id "${journalId}" в каталоге.`);
           return;
         }
 
@@ -439,7 +439,7 @@
         renderHeader();
 
         if(!journal.sheetId || !journal.sheetName){
-          showError('Для этого журнала пока не указан sheetId / sheetName в journals.json.');
+          showError('Для этого журнала пока не указан sheetId / sheetName в каталоге.');
           return;
         }
 
@@ -458,7 +458,7 @@
       })
       .catch(() => {
         titleEl.textContent = 'Ошибка';
-        showError('Не удалось загрузить journals.json.');
+        showError('Не удалось загрузить каталог журналов.');
       });
   }
 

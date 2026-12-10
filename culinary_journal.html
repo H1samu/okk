@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <script src="auth-guard.js"></script>
+<script src="journal-catalog.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Журнал — Hismar Check</title>
@@ -211,13 +212,11 @@
       if(!hasJournalAccess()) location.replace('index.html');
     });
     try{
-      const r = await fetch('journals.json');
-      if(!r.ok) throw new Error('http ' + r.status);
-      const all = await r.json();
+      const all = await loadJournalCatalog();
       journal = all.find(j => j.id === journalId);
       if(!journal){
         $('journalTitle').textContent = 'Журнал не найден';
-        showError('Не найдена запись с id «' + journalId + '» в journals.json.');
+        showError('Не найдена запись с id «' + journalId + '» в каталоге.');
         return;
       }
       if(!hasJournalAccess()){ location.replace('index.html'); return; }
@@ -226,7 +225,7 @@
       }
     } catch(e){
       $('journalTitle').textContent = 'Ошибка';
-      showError('Не удалось загрузить journals.json.');
+      showError('Не удалось загрузить каталог журналов.');
       return;
     }
 

@@ -1,0 +1,1210 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор журналов · Hismar Check</title>
+<script src="auth-guard.js"></script>
+<meta name="theme-color" content="#3a5a52">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f6f5f1;
+  --surface:#fff;
+  --border:#e4e2d9;
+  --border-strong:#c9c6b8;
+  --text:#20201c;
+  --text-secondary:#6b6a61;
+  --accent:#3a5a52;
+  --accent-soft:#e8efec;
+  --accent-hover:#dfe9e5;
+  --surface-soft:#fbfaf7;
+  --radius:12px;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:16px/1.5 Manrope,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+main { min-width:0; max-width:1100px; margin:0 auto; padding:32px 20px 60px }
+header { margin-bottom:18px }
+h1,h2,p { margin:0 0 10px }
+h1 { margin:0; font-size:clamp(22px,4vw,28px); font-weight:700; line-height:1.3 }
+h2 { font-size:18px; font-weight:700; line-height:1.35 }
+.muted { color:var(--text-secondary) }
+.hint { font-size:14px }
+.top,.actions { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.badge { padding:3px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:13px; font-weight:700 }
+header p { margin:8px 0 0 }
+nav { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px }
+button,input,select,textarea { font:inherit }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+button {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-height:44px; padding:8px 16px;
+  border:1px solid var(--border-strong); border-radius:10px;
+  background:var(--surface); color:var(--text);
+  font-size:14px; font-weight:600; line-height:1.3; cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+button:hover:not(:disabled) { border-color:var(--accent); background:var(--surface-soft) }
+button:disabled { opacity:.5; cursor:default }
+nav button { border-color:transparent; background:var(--accent-soft); color:var(--accent) }
+nav button:hover:not(:disabled) { border-color:var(--accent); background:var(--accent-hover) }
+button.primary,nav button[aria-pressed=true] { border-color:var(--accent); background:var(--accent); color:#fff }
+button.primary:hover:not(:disabled),nav button[aria-pressed=true]:hover { background:#304d46 }
+section { padding:clamp(16px,3vw,26px); border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); min-width:0 }
+label { display:grid; min-width:0; gap:5px; font-size:14px; font-weight:600 }
+input:not([type=checkbox]),select,textarea {
+  min-width:0; width:100%; min-height:44px; border:1px solid var(--border-strong); border-radius:10px;
+  padding:8px 12px; background:var(--surface); color:var(--text); font-size:14px;
+}
+input[readonly]:not([type=checkbox]) { background:var(--surface-soft); color:var(--text-secondary) }
+input[type=checkbox] { width:17px; height:17px; margin:0; accent-color:var(--accent) }
+textarea { min-height:84px; resize:vertical }
+.config { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:14px }
+#journal-name { max-width:660px }
+.fields { display:grid; gap:10px; margin:14px 0 }
+.field {
+  display:grid; grid-template-columns:auto minmax(0,2fr) minmax(0,1.15fr) auto auto;
+  gap:10px; align-items:end; min-width:0; padding:12px;
+  border:1px solid var(--border); border-radius:var(--radius); background:var(--surface-soft);
+}
+.field .check { display:flex; gap:6px; align-items:center; min-height:44px; white-space:nowrap }
+.field .options { grid-column:2/-1; background:var(--surface) }
+.field.system-field { grid-template-columns:auto minmax(0,1fr); align-items:start; background:var(--accent-soft) }
+.system-field .field-label { display:grid; gap:4px }
+.system-field .muted { font-size:14px }
+.system-field select { max-width:320px }
+.list-options,.auto-options { display:grid; gap:8px }
+.list-options > button,.auto-options > button,.photo-field button { justify-self:start }
+.list-options .option-row { padding:8px 10px; border:1px solid var(--border); border-radius:10px }
+.field .drag-handle { width:44px; padding:0; cursor:grab; touch-action:none; user-select:none; font-size:23px; line-height:1; color:var(--accent) }
+.field.is-dragging .drag-handle { cursor:grabbing }
+.field.is-dragging { opacity:.55 }
+.field.drop-before { box-shadow:0 -3px var(--accent) }
+.field.drop-after { box-shadow:0 3px var(--accent) }
+fieldset { min-width:0; margin:0; padding:12px; border:1px solid var(--border); border-radius:var(--radius) }
+legend { padding:0 5px; font-size:14px; font-weight:700 }
+.status { margin:12px 0 0; color:var(--accent); font-size:14px }
+.status:empty { display:none }
+#schedule-status { margin-bottom:8px }
+.schedule-grid { margin:12px 0 }
+#daily-times { margin-bottom:12px }
+#daily-time-list { display:grid; gap:8px; max-width:380px; margin-bottom:8px }
+.weekdays { display:flex; gap:12px; flex-wrap:wrap; margin:12px 0 }
+.weekdays label { display:flex; align-items:center; gap:6px }
+.photo-field { display:grid; align-content:start; gap:6px; min-width:0 }
+.photo { display:block; width:min(100%,150px); height:85px; object-fit:contain; object-position:left; border-radius:8px; background:var(--accent-soft) }
+td a.photo-link { display:block; max-width:160px; color:var(--accent) }
+td a.photo-link span { display:block; margin-top:3px }
+#auto-values { display:grid; gap:12px; margin-bottom:14px; max-width:760px }
+.auto-field { background:var(--surface-soft) }
+.auto-field legend { max-width:100%; overflow-wrap:anywhere }
+.auto-config { display:grid; grid-template-columns:minmax(0,200px) minmax(0,1fr); align-items:start; gap:12px }
+.option-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px }
+.auto-options p { margin:0; font-size:14px }
+#schedule form > .actions { justify-content:flex-start }
+.table-wrap { max-width:100%; max-height:65vh; overflow:auto; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface) }
+table { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; text-align:left }
+th,td { min-width:100px; max-width:320px; border-bottom:1px solid var(--border); padding:10px 14px; overflow-wrap:break-word }
+th { position:sticky; top:0; z-index:1; background:var(--accent-soft); border-bottom-color:var(--border-strong); vertical-align:bottom; font-weight:700 }
+td { color:var(--text-secondary); white-space:pre-wrap }
+tbody tr:last-child td { border-bottom:0 }
+tbody tr:hover td { background:var(--surface-soft) }
+#empty { margin:12px 0 0; padding:20px; border:1px dashed var(--border-strong); border-radius:var(--radius); background:var(--surface-soft); text-align:center }
+@media (max-width:680px) {
+  main { padding:20px 16px 48px }
+  nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  nav button { white-space:normal; padding-inline:8px }
+  .field { grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) }
+  .field .check { grid-column:2; white-space:normal }
+  .field .actions { justify-content:flex-end }
+  .auto-config { grid-template-columns:1fr }
+  th,td { padding:9px 10px }
+}
+@media (prefers-reduced-motion:reduce) {
+  button { transition:none }
+}
+.binding{grid-column:2/-1}
+.system-field .binding{grid-column:2}
+main{padding:0 0 2px}
+</style>
+<link rel="stylesheet" href="constructor-form.css">
+<script src="constructor-questions.js"></script>
+<script src="constructor-api.js"></script>
+</head>
+<body>
+<main>
+<p class="muted hint" id="editor-destination">Пробное заполнение показывает форму без записи в таблицу. Для сохранения ответов и фото открой сохранённую форму из «Мастер-таблицы».</p>
+<nav aria-label="Разделы">
+<button type="button" data-view="edit" aria-pressed="true">Настройка полей</button>
+<button type="button" data-view="schedule" aria-pressed="false">Автозаполнение</button>
+<button type="button" data-view="fill" aria-pressed="false">Пробное заполнение</button>
+<button type="button" data-view="table" aria-pressed="false">Таблица записей</button>
+</nav>
+<section id="edit">
+<form id="settings">
+<label>Название журнала<input id="journal-name" required value="Журнал учёта пищевых добавок (пример)"></label>
+<h2 style="margin-top:20px">Поля журнала</h2>
+<p class="muted">Перетаскивание меняет порядок в форме. В подключённом журнале поля записываются в указанные колонки.</p>
+<p class="muted" id="reorder-help">Перетаскивай вопросы за значок слева. С клавиатуры — Alt и стрелка вверх или вниз.</p>
+<div id="fields" class="fields"></div>
+<button type="button" id="add-field">Добавить поле</button>
+</form>
+</section>
+<section id="schedule" hidden>
+<h2>Автозаполнение</h2>
+<p class="muted">По расписанию создаётся одна строка. Для каждого поля можно задать конкретное значение или набор вариантов. Поля без значения, включая фото, остаются пустыми.</p>
+<form id="schedule-form">
+<div class="config schedule-grid">
+<label>Периодичность
+<select id="frequency">
+<option value="off">Выключено</option>
+<option value="daily">Каждый день</option>
+<option value="multiple">Несколько раз в день</option>
+<option value="weekly">В выбранные дни недели</option>
+<option value="monthly">Раз в месяц</option>
+</select></label>
+<div id="schedule-time-group" hidden>
+<label>Время заполнения (МСК)<input id="schedule-time" type="time" value="20:00" required></label>
+</div>
+<div id="spread-group" hidden>
+<label>Разброс времени, ± минут<input id="time-spread" type="number" min="0" max="1440" step="1" value="0" required></label>
+<small class="muted">При 0 разброса нет. Случайное время рассчитывается с точностью до секунды; серверный запуск может немного задержаться.</small>
+</div>
+<div id="month-day-group" hidden>
+<label>Число месяца<input id="month-day" type="number" min="1" max="31" step="1" value="1" required></label>
+<small class="muted">Месяц без выбранного числа пропускается.</small>
+</div>
+</div>
+<fieldset id="daily-times" hidden disabled>
+<legend>Время запусков (МСК)</legend>
+<div id="daily-time-list"></div>
+<button type="button" id="add-daily-time">Добавить время</button>
+</fieldset>
+<fieldset id="weekdays" class="weekdays" hidden>
+<legend>Дни недели</legend>
+</fieldset>
+<div>
+<h2>Значения для автоматической строки</h2>
+<div id="auto-values"></div>
+</div>
+<div class="actions">
+<button type="submit" id="schedule-apply" class="primary">Применить расписание</button>
+<button type="button" id="test-schedule" disabled>Запустить пробную запись</button>
+<button type="button" id="schedule-refresh" hidden>Обновить статус</button>
+</div>
+</form>
+<p id="schedule-status" class="status muted" role="status">Расписание выключено.</p>
+<p><a id="schedule-test-link" target="_blank" rel="noopener" hidden>Открыть тестовую таблицу</a></p>
+<p class="muted" id="schedule-description">В черновике можно только проверить настройки. Для серверного запуска сначала сохрани журнал.</p>
+</section>
+<section id="fill" class="journal-entry entry-preview" hidden>
+<div class="entry-shell">
+<img class="entry-banner" src="constructor-logo.png" alt="ITLE Kitchen · Halal 360°" width="851" height="279">
+<h2 class="entry-title" id="fill-title"></h2>
+<form id="entry">
+<div id="entry-fields" class="entry-fields"></div>
+<div class="entry-actions"><button type="submit" class="entry-submit">Сохранить запись</button></div>
+</form>
+</div>
+</section>
+<section id="table" hidden>
+<h2 id="table-title"></h2>
+<p class="muted">Предпросмотр листа «Записи» в Google Таблицах.</p>
+<div class="table-wrap" role="region" aria-label="Таблица записей с прокруткой" tabindex="0">
+<table aria-label="Записи журнала"><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
+</div>
+<p class="muted hint" id="empty">Здесь появятся строки после пробного сохранения.</p>
+</section>
+<p id="status" class="status" role="status"></p>
+</main>
+<script>
+const fieldTypes = {text:'Текст', long:'Длинный текст', number:'Число', select:'Список', date:'Дата', photo:'Фото'};
+const timestampField = {id:-1, title:'Дата и время', type:'timestamp', system:true, options:[]};
+const automaticEmployee = 'Автозаполнение';
+const employeeField = {id:-2, title:'Сотрудник', type:'employee', system:true, autoValue:automaticEmployee, options:[]};
+const demoEmployee = window.gcheckUser?.name || 'Пробный сотрудник';
+const fields = [
+  timestampField,
+  employeeField,
+  {id:1, title:'Наименование блюда', type:'text', required:true, options:[]},
+  {id:2, title:'Наименование пищевой добавки', type:'text', required:true, options:[]},
+  {id:3, title:'Решение', type:'select', required:true, options:['Допущено','Не допущено']}
+];
+const demoFields = fields.map(field=>({...field,options:[...(field.options??[])]}));
+let targetHeaders = null;
+let targetLive = false;
+const records = [];
+const photoURLs = new WeakMap();
+const weekdayNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const moscowClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
+  hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+});
+const wallTimeLabel = new Intl.DateTimeFormat('ru-RU', {
+  timeZone:'UTC', dateStyle:'short', timeStyle:'medium'
+});
+let schedule = null;
+let serverScheduleCode = '';
+let serverScheduleInfo = null;
+let scheduleBusy = false;
+let scheduleTestAttempt = null;
+let pendingRuns = [];
+let nextSlot = null;
+const dailyTimes = ['09:00', '20:00'];
+let nextField = 4;
+let draftValues = {};
+let view = 'edit';
+const byId = (id) => document.getElementById(id);
+const activeFields = () => fields.filter(field => !field.archived);
+const optionsFor = (field) => [...new Set(field.options.map(value => value.trim()).filter(Boolean))];
+
+function button(title, onClick, label = title) {
+  const item = document.createElement('button');
+  item.type = 'button';
+  item.textContent = title;
+  item.setAttribute('aria-label', label);
+  item.addEventListener('click', onClick);
+  return item;
+}
+
+function labeled(title, control) {
+  const label = document.createElement('label');
+  label.append(title, control);
+  return label;
+}
+
+function moveField(field, anchor, after) {
+  if (!anchor || field === anchor) return;
+  const from = fields.indexOf(field);
+  const target = fields.indexOf(anchor) + Number(after);
+  if (target === from || target === from + 1) return;
+  fields.splice(from, 1);
+  fields.splice(target - Number(from < target), 0, field);
+  renderFields(undefined, field.id);
+  const number = activeFields().indexOf(field) + 1;
+  byId('status').textContent = 'Поле «' + field.title + '» перемещено на позицию ' + number + '.';
+}
+
+function dragHandle(field, row, container) {
+  const grip = document.createElement('button');
+  grip.type = 'button';
+  grip.textContent = '⠿';
+  grip.className = 'drag-handle';
+  grip.setAttribute('aria-label', 'Переместить поле «' + (field.title || 'Новое поле') + '»');
+  grip.setAttribute('aria-describedby', 'reorder-help');
+  let drag = null;
+
+  function clearTarget() {
+    drag.target?.classList.remove('drop-before', 'drop-after');
+    drag.target = null;
+  }
+
+  function updateTarget(y) {
+    clearTarget();
+    let closest = Infinity;
+    for (const candidate of container.children) {
+      if (candidate === row) continue;
+      const bounds = candidate.getBoundingClientRect();
+      const distance = Math.abs(y - (bounds.top + bounds.bottom) / 2);
+      if (distance >= closest) continue;
+      closest = distance;
+      drag.target = candidate;
+      drag.after = y > (bounds.top + bounds.bottom) / 2;
+    }
+    drag.target?.classList.add(drag.after ? 'drop-after' : 'drop-before');
+  }
+
+  function finish(event, commit) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (commit && drag.moved) updateTarget(event.clientY);
+    const anchor = fields.find(item => item.id === Number(drag.target?.dataset.fieldId));
+    const after = drag.after;
+    clearTarget();
+    drag = null;
+    row.classList.remove('is-dragging');
+    if (commit) moveField(field, anchor, after);
+  }
+
+  grip.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    drag = {pointerId:event.pointerId, startY:event.clientY, moved:false, target:null, after:false};
+    grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove', event => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.moved && Math.abs(event.clientY - drag.startY) < 6) return;
+    drag.moved = true;
+    row.classList.add('is-dragging');
+    if (event.clientY < 48) window.scrollBy(0, -16);
+    if (event.clientY > window.innerHeight - 48) window.scrollBy(0, 16);
+    updateTarget(event.clientY);
+  });
+  grip.addEventListener('pointerup', event => finish(event, true));
+  grip.addEventListener('pointercancel', event => finish(event, false));
+  grip.addEventListener('lostpointercapture', event => finish(event, false));
+  grip.addEventListener('keydown', event => {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const order = activeFields();
+    const down = event.key === 'ArrowDown';
+    moveField(field, order[order.indexOf(field) + (down ? 1 : -1)], down);
+  });
+  return grip;
+}
+
+function listOptions(field) {
+  const block = document.createElement('fieldset');
+  block.className = 'options';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Варианты списка';
+  const rows = document.createElement('div');
+  rows.className = 'list-options';
+  block.append(legend, rows);
+  if (!field.options.length) field.options.push('');
+
+  function render(focusIndex) {
+    rows.replaceChildren();
+    const inputs = [];
+    function validate() {
+      inputs[0].setCustomValidity(optionsFor(field).length ? '' : 'Добавьте хотя бы один вариант');
+    }
+    field.options.forEach((value, index) => {
+      const row = document.createElement('div');
+      row.className = 'option-row';
+      const input = document.createElement('input');
+      input.value = value;
+      input.addEventListener('input', () => {
+        field.options[index] = input.value;
+        validate();
+      });
+      inputs.push(input);
+      const remove = button('Убрать', () => {
+        field.options.splice(index, 1);
+        render(Math.min(index, field.options.length - 1));
+      }, 'Убрать вариант ' + (index + 1));
+      remove.disabled = field.options.length === 1;
+      row.append(labeled('Вариант ' + (index + 1), input), remove);
+      rows.append(row);
+    });
+    rows.append(button('Добавить вариант', () => {
+      field.options.push('');
+      render(field.options.length - 1);
+    }));
+    validate();
+    inputs[focusIndex]?.focus();
+  }
+
+  render();
+  return block;
+}
+
+function renderSystemField(field, row) {
+  row.classList.add('system-field');
+  const label = document.createElement('div');
+  label.className = 'field-label';
+  const title = document.createElement('strong');
+  title.textContent = field.title;
+  label.append(title);
+  row.append(label);
+  const note = document.createElement('span');
+  note.className = 'muted';
+  note.textContent = field.type === 'timestamp'
+    ? 'Заполняется автоматически при сохранении.'
+    : 'В ручной форме подставляется текущий сотрудник. Значение для записей по расписанию задаётся во вкладке «Автозаполнение».';
+  label.append(note);
+}
+
+function renderBinding(field, row) {
+  if (!targetHeaders) return;
+  const input = document.createElement('select');
+  const occupied = new Set(activeFields().filter(item=>item!==field).map(item=>item.column));
+  input.add(new Option('Выбери колонку',''));
+  targetHeaders.forEach((header,col)=>{
+    if (!header || occupied.has(col)) return;
+    input.add(new Option(header,String(col)));
+  });
+  if (!field.system) input.add(new Option('Создать новую колонку','new-column'));
+  input.value = field.column == null ? '' : String(field.column);
+  input.addEventListener('change',()=>{
+    field.column = input.value === 'new-column' ? 'new-column' : input.value === '' ? undefined : Number(input.value);
+    renderFields(undefined,field.id);
+  });
+  const label = labeled('Колонка в Google Таблицах',input);
+  label.className = 'binding';
+  if (field.column==='new-column') {
+    const note=document.createElement('small');
+    note.className='muted';
+    note.textContent=targetLive?'Новая колонка будет добавлена справа в рабочий лист при сохранении.':'Новая колонка будет добавлена справа в тестовый лист при сохранении.';
+    label.append(note);
+  }
+  row.append(label);
+}
+
+function renderFields(focusId, gripFocusId) {
+  const container = byId('fields');
+  const currentFields = activeFields();
+  container.replaceChildren();
+  currentFields.forEach(field => {
+    const row = document.createElement('div');
+    row.className = 'field';
+    row.dataset.fieldId = field.id;
+    const grip = dragHandle(field, row, container);
+    if (field.system) {
+      row.append(grip);
+      renderSystemField(field, row);
+      renderBinding(field,row);
+      container.append(row);
+      if (gripFocusId === field.id) grip.focus();
+      return;
+    }
+    const name = document.createElement('input');
+    name.value = field.title;
+    name.required = true;
+    name.addEventListener('input', () => {
+      field.title = name.value;
+      grip.setAttribute('aria-label', 'Переместить поле «' + (field.title || 'Новое поле') + '»');
+    });
+    const type = document.createElement('select');
+    for (const [value, title] of Object.entries(fieldTypes)) type.add(new Option(title, value));
+    type.value = field.type;
+    type.addEventListener('change', () => {
+      field.type = type.value;
+      delete field.autoValue;
+      delete field.autoOptions;
+      delete field.autoMode;
+      delete draftValues[field.id];
+      renderFields();
+    });
+    const required = document.createElement('input');
+    required.type = 'checkbox';
+    required.checked = field.required;
+    required.addEventListener('change', () => { field.required = required.checked; });
+    const requiredLabel = labeled('Обязательное', required);
+    requiredLabel.className = 'check';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const archive = button('Убрать', () => {
+      field.archived = true;
+      renderFields();
+    }, 'Убрать поле «' + (field.title || 'Новое поле') + '»');
+    archive.disabled = currentFields.filter(item => !item.system).length === 1;
+    actions.append(archive);
+    row.append(grip, labeled('Название поля', name), labeled('Тип поля', type), requiredLabel, actions);
+    renderBinding(field,row);
+    if (field.type === 'select') row.append(listOptions(field));
+    container.append(row);
+    if (focusId === field.id) name.focus();
+    if (gripFocusId === field.id) grip.focus();
+  });
+}
+
+function valueControl(field) {
+  if (field.type === 'select') {
+    const control = document.createElement('select');
+    control.add(new Option('Выберите вариант', ''));
+    for (const option of optionsFor(field)) control.add(new Option(option, option));
+    return control;
+  }
+  if (field.type === 'long') return document.createElement('textarea');
+  const control = document.createElement('input');
+  control.type = field.type === 'employee' ? 'text' : field.type;
+  if (field.type === 'number') control.step = 'any';
+  return control;
+}
+
+function photoPreview(file) {
+  let url = photoURLs.get(file);
+  if (!url) {
+    url = URL.createObjectURL(file);
+    photoURLs.set(file, url);
+  }
+  const image = document.createElement('img');
+  image.className = 'photo';
+  image.src = url;
+  image.alt = file.name;
+  return image;
+}
+
+function photoField(field, values) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  const preview = document.createElement('div');
+  const remove = button('Убрать фото', () => {
+    delete values[field.id];
+    input.value = '';
+    input.setCustomValidity('');
+    refresh();
+    input.focus();
+  });
+  const refresh = () => {
+    const file = values[field.id];
+    input.required = field.required && !file;
+    preview.replaceChildren();
+    if (file) preview.append(photoPreview(file));
+    remove.hidden = !file;
+  };
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      input.value = '';
+      input.setCustomValidity('Выберите файл изображения');
+      input.reportValidity();
+      return;
+    }
+    input.setCustomValidity('');
+    values[field.id] = file;
+    refresh();
+  });
+  const details = document.createElement('div');
+  details.className = 'photo-field';
+  details.append(preview, remove);
+  refresh();
+  return window.hismarFormQuestions.control(field.title, field.required, input, details);
+}
+
+function readOnlyText(value) {
+  const control = document.createElement('input');
+  control.type = 'text';
+  control.value = value;
+  control.readOnly = true;
+  return control;
+}
+
+function renderForm() {
+  const container = byId('entry-fields');
+  byId('fill-title').textContent = byId('journal-name').value.trim();
+  container.replaceChildren();
+  for (const field of activeFields()) {
+    if (field.type === 'timestamp') {
+      container.append(window.hismarFormQuestions.control(field.title, false, readOnlyText('Заполняется при сохранении')));
+      continue;
+    }
+    if (field.type === 'employee') {
+      container.append(window.hismarFormQuestions.control(field.title, false, readOnlyText(demoEmployee)));
+      continue;
+    }
+    if (field.type === 'photo') {
+      container.append(photoField(field, draftValues));
+      continue;
+    }
+    const required = field.required;
+    if (field.type === 'select') {
+      const options = optionsFor(field);
+      const selected = draftValues[field.id];
+      if (!options.includes(selected)) delete draftValues[field.id];
+      container.append(window.hismarFormQuestions.radios({
+        label:field.title, required, name:'field-' + field.id, options, selected,
+        onChange:value => { draftValues[field.id] = value; }
+      }));
+      continue;
+    }
+    const control = valueControl(field);
+    control.required = required;
+    control.value = draftValues[field.id] ?? '';
+    draftValues[field.id] = control.value;
+    control.addEventListener('input', () => { draftValues[field.id] = control.value; });
+    container.append(window.hismarFormQuestions.control(field.title, required, control));
+  }
+}
+
+function renderTable() {
+  const columns = fields.filter(field => !field.archived || records.some(record => field.id in record.values));
+  byId('table-title').textContent = byId('journal-name').value.trim();
+  const head = byId('table-head');
+  const body = byId('table-body');
+  head.replaceChildren();
+  body.replaceChildren();
+  const headers = head.insertRow();
+  for (const field of columns) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = field.title;
+    headers.append(cell);
+  }
+  for (const record of records) {
+    const row = body.insertRow();
+    for (const field of columns) {
+      const cell = row.insertCell();
+      const value = field.type === 'timestamp' ? record.time
+        : field.type === 'employee' ? record.employee
+        : record.values[field.id] ?? '';
+      if (value instanceof File) {
+        const image = photoPreview(value);
+        image.alt = '';
+        const link = document.createElement('a');
+        link.className = 'photo-link';
+        link.href = image.src;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        const filename = document.createElement('span');
+        filename.textContent = value.name;
+        link.append(image, filename);
+        cell.append(link);
+      } else {
+        cell.textContent = value;
+      }
+    }
+  }
+  byId('empty').hidden = records.length > 0;
+}
+
+function show(next, status = '') {
+  if (view === 'edit' && next !== 'edit') {
+    const name = byId('journal-name');
+    name.setCustomValidity(name.value.trim() ? '' : 'Введите название журнала');
+    for (const input of byId('fields').querySelectorAll('input[required]')) {
+      if (!input.value.trim()) input.setCustomValidity('Заполните поле');
+      else if (input.validationMessage === 'Заполните поле') input.setCustomValidity('');
+    }
+    if (!byId('settings').reportValidity()) return;
+  }
+  view = next;
+  for (const item of document.querySelectorAll('[data-view]')) {
+    item.setAttribute('aria-pressed', String(item.dataset.view === view));
+    byId(item.dataset.view).hidden = item.dataset.view !== view;
+  }
+  if (view === 'fill') renderForm();
+  if (view === 'schedule') renderSchedule();
+  if (view === 'table') renderTable();
+  byId('status').textContent = status;
+}
+
+function moscowWallTime(date = new Date()) {
+  const parts = Object.fromEntries(moscowClock.formatToParts(date).map(part => [part.type, part.value]));
+  return Date.UTC(parts.year, Number(parts.month) - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+
+function nextScheduledSlot(config, after) {
+  const day = new Date(after);
+  day.setUTCHours(0, 0, 0, 0);
+  for (;;) {
+    const matches = config.frequency === 'daily' || config.frequency === 'multiple'
+      || (config.frequency === 'weekly' && config.weekdays.includes(day.getUTCDay()))
+      || (config.frequency === 'monthly' && day.getUTCDate() === config.monthDay);
+    if (matches) {
+      for (const offset of config.times) {
+        const slot = day.getTime() + offset;
+        if (slot > after) return slot;
+      }
+    }
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+}
+
+function timeOffset(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return (hours * 60 + minutes) * 60_000;
+}
+
+function timeWithSpread(slot, spreadSeconds) {
+  if (!spreadSeconds) return slot;
+  const offset = Math.floor(Math.random() * (2 * spreadSeconds + 1)) - spreadSeconds;
+  return slot + offset * 1000;
+}
+
+function queueNextRun(notBefore = -Infinity) {
+  const spreadMs = schedule.spreadSeconds * 1000;
+  // A later nominal slot can run earlier once its offset is applied.
+  while (!pendingRuns.length || nextSlot - spreadMs <= pendingRuns[0]) {
+    const planned = timeWithSpread(nextSlot, schedule.spreadSeconds);
+    if (planned > notBefore) {
+      pendingRuns.push(planned);
+      pendingRuns.sort((a, b) => a - b);
+    }
+    nextSlot = nextScheduledSlot(schedule, nextSlot);
+  }
+}
+
+function renderDailyTimes(focusIndex) {
+  const list = byId('daily-time-list');
+  const inputs = [];
+  list.replaceChildren();
+  dailyTimes.forEach((time, index) => {
+    const row = document.createElement('div');
+    row.className = 'option-row';
+    const input = document.createElement('input');
+    input.type = 'time';
+    input.required = true;
+    input.value = time;
+    input.addEventListener('input', () => { dailyTimes[index] = input.value; });
+    inputs.push(input);
+    const remove = button('Убрать', () => {
+      dailyTimes.splice(index, 1);
+      renderDailyTimes(Math.min(index, dailyTimes.length - 1));
+    }, 'Убрать время запуска ' + (index + 1));
+    remove.disabled = dailyTimes.length === 2;
+    row.append(labeled('Запуск ' + (index + 1), input), remove);
+    list.append(row);
+  });
+  inputs[focusIndex]?.focus();
+}
+
+function autoField(field) {
+  const block = document.createElement('fieldset');
+  block.className = 'auto-field';
+  const legend = document.createElement('legend');
+  legend.textContent = field.title;
+  block.append(legend);
+  if (field.type === 'timestamp' || field.type === 'photo') {
+    const note = document.createElement('span');
+    note.className = 'muted';
+    note.textContent = field.type === 'timestamp'
+      ? 'Дата и время запуска записываются автоматически.'
+      : 'Фото добавляется при ручном заполнении.';
+    block.append(note);
+    return block;
+  }
+
+  if (field.type === 'employee') {
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'В таблицу записывается выбранное значение без дополнительных слов. Автоматическая запись обозначается в заметке ячейки. При ручной записи используется текущий сотрудник.';
+    block.append(note);
+  }
+
+  const config = document.createElement('div');
+  config.className = 'auto-config';
+  const mode = document.createElement('select');
+  mode.add(new Option('Конкретное значение', 'fixed'));
+  mode.add(new Option('Из набора значений', 'pool'));
+  mode.value = field.autoMode ?? 'fixed';
+  const controls = document.createElement('div');
+  config.append(labeled('Способ заполнения', mode), controls);
+  block.append(config);
+
+  function renderOptions(focusIndex) {
+    field.autoOptions ??= [''];
+    const options = document.createElement('div');
+    options.className = 'auto-options';
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'Один вариант используется всегда. Из нескольких при каждом запуске выбирается случайный.';
+    options.append(note);
+    field.autoOptions.forEach((value, index) => {
+      const row = document.createElement('div');
+      row.className = 'option-row';
+      const control = valueControl(field);
+      control.value = value;
+      if (control.selectedIndex === -1) control.value = '';
+      field.autoOptions[index] = control.value;
+      control.addEventListener('input', () => { field.autoOptions[index] = control.value; });
+      const remove = button('Убрать', () => {
+        field.autoOptions.splice(index, 1);
+        renderOptions(Math.min(index, field.autoOptions.length - 1));
+      }, 'Убрать вариант ' + (index + 1));
+      remove.disabled = field.autoOptions.length === 1;
+      row.append(labeled('Вариант ' + (index + 1), control), remove);
+      options.append(row);
+    });
+    options.append(button('Добавить вариант', () => {
+      field.autoOptions.push('');
+      renderOptions(field.autoOptions.length - 1);
+    }));
+    controls.replaceChildren(options);
+    if (focusIndex !== undefined) options.querySelectorAll('input, select, textarea')[focusIndex]?.focus();
+  }
+
+  function renderValue() {
+    if (mode.value === 'pool') {
+      renderOptions();
+      return;
+    }
+    const control = valueControl(field);
+    control.value = field.autoValue ?? '';
+    if (control.selectedIndex === -1) control.value = '';
+    field.autoValue = control.value;
+    control.addEventListener('input', () => { field.autoValue = control.value; });
+    controls.replaceChildren(labeled('Значение', control));
+  }
+
+  mode.addEventListener('change', () => {
+    field.autoMode = mode.value;
+    renderValue();
+  });
+  renderValue();
+  return block;
+}
+
+function renderSchedule() {
+  const frequency = byId('frequency').value;
+  const enabled = frequency !== 'off';
+  const multiple = frequency === 'multiple';
+  byId('schedule-time-group').hidden = !enabled || multiple;
+  byId('schedule-time').disabled = !enabled || multiple;
+  byId('daily-times').hidden = !multiple;
+  byId('daily-times').disabled = !multiple;
+  byId('spread-group').hidden = !enabled;
+  byId('time-spread').disabled = !enabled;
+  byId('weekdays').hidden = frequency !== 'weekly';
+  byId('weekdays').disabled = frequency !== 'weekly';
+  byId('month-day-group').hidden = frequency !== 'monthly';
+  byId('month-day').disabled = frequency !== 'monthly';
+  byId('test-schedule').disabled = !enabled || scheduleBusy;
+  renderScheduleControls();
+  const values = byId('auto-values');
+  values.replaceChildren(...activeFields().map(autoField));
+}
+
+function autoCandidates(field) {
+  const values = field.autoMode === 'pool' ? field.autoOptions ?? [] : [field.autoValue];
+  return values.filter(value => value?.trim());
+}
+
+function readSchedule() {
+  const frequency = byId('frequency').value;
+  if (frequency === 'off') return null;
+  const checkedDays = [...byId('weekdays').querySelectorAll('input:checked')].map(input => Number(input.value));
+  if (frequency === 'weekly' && checkedDays.length === 0) {
+    byId('schedule-status').textContent = 'Выбери хотя бы один день недели.';
+    return null;
+  }
+  const times = frequency === 'multiple' ? dailyTimes : [byId('schedule-time').value];
+  if (new Set(times).size !== times.length) {
+    byId('schedule-status').textContent = 'Для каждого запуска укажи своё время.';
+    return null;
+  }
+  return {
+    frequency,
+    times: times.map(timeOffset).sort((a, b) => a - b),
+    spreadSeconds: Number(byId('time-spread').value) * 60,
+    weekdays: checkedDays,
+    monthDay: Number(byId('month-day').value),
+    employees: activeFields().includes(employeeField) ? autoCandidates(employeeField) : [],
+    fields: Object.fromEntries(activeFields()
+      .filter(field => !field.system && field.type !== 'photo')
+      .map(field => [field.id, {type:field.type, candidates:autoCandidates(field)}]))
+  };
+}
+
+function pickValue(values) {
+  if (values.length < 2) return values[0] ?? '';
+  return values[Math.floor(Math.random() * values.length)];
+}
+
+function chooseAutoValues(config) {
+  const entries = [];
+  for (const field of activeFields()) {
+    const saved = config.fields[field.id];
+    if (!saved || saved.type !== field.type) continue;
+    const allowed = field.type === 'select' ? optionsFor(field) : null;
+    const candidates = allowed
+      ? saved.candidates.filter(value => allowed.includes(value))
+      : saved.candidates;
+    if (candidates.length === 0) continue;
+    entries.push([field.id, pickValue(candidates)]);
+  }
+  return Object.fromEntries(entries);
+}
+
+function renderScheduleControls() {
+  byId('schedule-apply').disabled = scheduleBusy;
+  byId('schedule-apply').textContent = serverScheduleCode ? 'Применить расписание' : 'Применить в черновике';
+  byId('schedule-refresh').hidden = !serverScheduleCode;
+  byId('schedule-refresh').disabled = scheduleBusy;
+  byId('test-schedule').disabled = scheduleBusy || byId('frequency').value === 'off';
+  byId('schedule-description').textContent = serverScheduleCode
+    ? 'Расписание выполняется на сервере даже при закрытой странице. Пробная запись попадает только в тестовую таблицу. Ручные и автоматические строки сохраняются независимо.'
+    : 'В черновике расписание действует только при открытой странице. Сохрани журнал, чтобы включить серверное расписание.';
+}
+
+function schedulePayload(config) {
+  if (!config) return null;
+  return {
+    frequency:config.frequency, times:config.times, spreadSeconds:config.spreadSeconds,
+    weekdays:config.weekdays, monthDay:config.monthDay,
+    employeeMode:employeeField.autoMode ?? 'fixed', employees:config.employees,
+    fields:activeFields().filter(field=>!field.system && field.type!=='photo').map(field=>{
+      const header=targetHeaders?.[field.column];
+      if(!header) throw new Error('Сначала сохрани настройки полей журнала.');
+      return {header,type:field.type,mode:field.autoMode??'fixed',candidates:config.fields[field.id].candidates};
+    })
+  };
+}
+
+function restoreServerSchedule(config) {
+  if (!config) return;
+  const clock = offset => String(Math.floor(offset/3600000)).padStart(2,'0')+':'+String(Math.floor(offset/60000)%60).padStart(2,'0');
+  byId('frequency').value=config.frequency;
+  byId('time-spread').value=config.spreadSeconds/60;
+  byId('month-day').value=config.monthDay||1;
+  if(config.times?.length) {
+    byId('schedule-time').value=clock(config.times[0]);
+    if(config.frequency==='multiple') dailyTimes.splice(0,dailyTimes.length,...config.times.map(clock));
+  }
+  for(const input of byId('weekdays').querySelectorAll('input')) input.checked=(config.weekdays||[]).includes(Number(input.value));
+  const restore=(field,mode,candidates)=>{
+    field.autoMode=mode||'fixed';
+    field.autoValue=candidates?.[0]??'';
+    field.autoOptions=candidates?.length?[...candidates]:[''];
+  };
+  restore(employeeField,config.employeeMode,config.employees);
+  for(const field of activeFields()){
+    if(field.system || field.type==='photo')continue;
+    const stored=config.fields?.find(item=>item.header===targetHeaders?.[field.column]&&item.type===field.type);
+    if(stored)restore(field,stored.mode,stored.candidates);
+  }
+  renderDailyTimes();
+}
+
+function updateScheduleStatus() {
+  renderScheduleControls();
+  if(serverScheduleCode){
+    const info=serverScheduleInfo;
+    const parts=[info?.status||'Расписание выключено.'];
+    if(info?.nextAt&&!info.paused)parts.push('Следующий запуск — '+wallTimeLabel.format(moscowWallTime(new Date(info.nextAt)))+' МСК.');
+    if(info?.lastAt)parts.push('Последняя автоматическая запись — '+wallTimeLabel.format(moscowWallTime(new Date(info.lastAt)))+' МСК.');
+    byId('schedule-status').textContent=parts.join(' ');
+    return;
+  }
+  byId('schedule-status').textContent = schedule
+    ? 'Ближайшее заполнение — ' + wallTimeLabel.format(pendingRuns[0]) + ' МСК.'
+    : 'Расписание выключено.';
+}
+
+function addRecord(values, time, employee) {
+  records.push({time, employee, values});
+}
+
+function runSchedule() {
+  if (serverScheduleCode || !schedule) return;
+  const now = moscowWallTime();
+  if (now < pendingRuns[0]) return;
+  let added = 0;
+  while (pendingRuns[0] <= now) {
+    const planned = pendingRuns.shift();
+    addRecord(chooseAutoValues(schedule), wallTimeLabel.format(planned), pickValue(schedule.employees));
+    added++;
+    queueNextRun();
+  }
+  if (view === 'table') renderTable();
+  byId('status').textContent = 'Добавлено строк по расписанию — ' + added + '.';
+  updateScheduleStatus();
+}
+
+for (const day of [1, 2, 3, 4, 5, 6, 0]) {
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = day;
+  byId('weekdays').append(labeled(weekdayNames[day], input));
+}
+renderDailyTimes();
+byId('add-daily-time').addEventListener('click', () => {
+  dailyTimes.push('');
+  renderDailyTimes(dailyTimes.length - 1);
+});
+byId('frequency').addEventListener('change', renderSchedule);
+byId('schedule-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const config = readSchedule();
+  if (!config && byId('frequency').value !== 'off') return;
+  if (serverScheduleCode) {
+    await scheduleRequest('builderScheduleSave',config);
+    return;
+  }
+  schedule = config;
+  pendingRuns = [];
+  nextSlot = null;
+  if (schedule) {
+    const now = moscowWallTime();
+    nextSlot = nextScheduledSlot(schedule, now - schedule.spreadSeconds * 1000);
+    queueNextRun(now);
+  }
+  updateScheduleStatus();
+});
+byId('test-schedule').addEventListener('click', async () => {
+  if (!byId('schedule-form').reportValidity()) return;
+  const config = readSchedule();
+  if (!config) return;
+  if (serverScheduleCode) { await scheduleRequest('builderScheduleTest',config); return; }
+  addRecord(chooseAutoValues(config), wallTimeLabel.format(moscowWallTime()), pickValue(config.employees));
+  show('table', 'Добавлена пробная строка.');
+});
+async function scheduleRequest(action,config) {
+  if (!serverScheduleCode || scheduleBusy) return;
+  const code=serverScheduleCode;
+  const status=byId('schedule-status');
+  const link=byId('schedule-test-link');
+  link.hidden=true;
+  scheduleBusy=true;
+  renderScheduleControls();
+  status.textContent='Связываюсь с сервером…';
+  try {
+    const params={journal:code};
+    if(action!=='builderScheduleStatus')params.config=schedulePayload(config);
+    if(action==='builderScheduleTest'){
+      const key=JSON.stringify(params);
+      if(scheduleTestAttempt?.key!==key)scheduleTestAttempt={key,id:crypto.randomUUID()};
+      params.requestId=scheduleTestAttempt.id;
+    }
+    const result=await window.hismarConstructor(action,params);
+    if(code!==serverScheduleCode)return;
+    if(action==='builderScheduleTest'){
+      scheduleTestAttempt=null;
+      status.textContent='Пробная запись сохранена в тестовой таблице. Рабочие данные не изменены.';
+      if(result.sheetUrl){link.href=result.sheetUrl;link.hidden=false;}
+    }else{
+      serverScheduleInfo=result.schedule;
+      updateScheduleStatus();
+    }
+  }catch(error){
+    if(code===serverScheduleCode)status.textContent=error.message;
+  }finally{
+    if(code===serverScheduleCode){scheduleBusy=false;renderScheduleControls();}
+  }
+}
+byId('schedule-refresh').addEventListener('click',()=>scheduleRequest('builderScheduleStatus'));
+setInterval(runSchedule, 1000);
+
+for (const item of document.querySelectorAll('[data-view]')) {
+  item.addEventListener('click', () => show(item.dataset.view));
+}
+byId('settings').addEventListener('submit', event => { event.preventDefault(); show('fill'); });
+byId('add-field').addEventListener('click', () => {
+  const id = nextField++;
+  fields.push({id, title:'', type:'text', required:false, options:[], column:targetHeaders?'new-column':undefined});
+  renderFields(id);
+});
+byId('entry').addEventListener('submit', event => {
+  event.preventDefault();
+  const values = Object.fromEntries(activeFields()
+    .filter(field => !field.system)
+    .map(field => [field.id, draftValues[field.id] ?? '']));
+  addRecord(values, wallTimeLabel.format(moscowWallTime()), demoEmployee);
+  draftValues = {};
+  show('table', 'Запись сохранена.');
+});
+function useMasterJournal(journal) {
+  records.length = 0;
+  draftValues = {};
+  schedule = null;
+  serverScheduleCode=journal?.fields?.length && journal?.code ? journal.code : '';
+  serverScheduleInfo=journal?.schedule??null;
+  scheduleBusy=false;
+  scheduleTestAttempt=null;
+  byId('schedule-test-link').hidden=true;
+  nextSlot = null;
+  pendingRuns = [];
+  dailyTimes.splice(0,dailyTimes.length,'09:00','20:00');
+  byId('schedule-form').reset();
+  renderDailyTimes();
+  updateScheduleStatus();
+  targetHeaders = journal?.headers ?? null;
+  targetLive = journal?.live === true;
+  const name = byId('journal-name');
+  name.value = journal?.title ?? 'Журнал учёта пищевых добавок (пример)';
+  name.readOnly = Boolean(journal);
+  employeeField.autoValue = automaticEmployee;
+  delete employeeField.autoMode;
+  delete employeeField.autoOptions;
+  nextField = 4;
+  const initialFields = journal ? (
+    journal.fields.length ? journal.fields : journal.headers.flatMap((header,col)=>{
+      if (!header) return [];
+      const type = /^(отметка времени|дата и время)$/i.test(header) ? 'time'
+        : /^(сотрудник|фио|ф\.и\.о\.)$/i.test(header) ? 'employee'
+        : /^дата$/i.test(header) ? 'date' : 'text';
+      return [{col,header,label:header,type,required:false,options:[]}];
+    })
+  ) : null;
+  const usedSystem = new Set();
+  const nextFields = initialFields ? initialFields.map(field=>{
+    const col = journal.headers.indexOf(field.header);
+    const system = field.type==='time' ? timestampField : field.type==='employee' ? employeeField : null;
+    if (system && !usedSystem.has(system)) {
+      usedSystem.add(system);
+      system.title = field.label;
+      system.column = col<0 ? undefined : col;
+      return system;
+    }
+    const originalType = field.type==='time' || field.type==='employee' ? 'text' : field.type;
+    return {id:nextField++,title:field.label,type:originalType,required:field.required,
+      options:[...(field.options??[])],column:col<0?undefined:col};
+  }) : demoFields.map(field=>{
+    const system = field.type==='timestamp' ? timestampField : field.type==='employee' ? employeeField : null;
+    return system ? Object.assign(system,field,{options:[...field.options],column:undefined})
+      : {...field,options:[...field.options]};
+  });
+  fields.splice(0,fields.length,...nextFields);
+  restoreServerSchedule(serverScheduleInfo?.config);
+  renderFields();
+  show('edit');
+}
+
+function startNewDocument(title) {
+  useMasterJournal(null);
+  fields.splice(0,fields.length,timestampField,employeeField,{id:4,title:'',type:'text',required:true,options:[]});
+  nextField=5;
+  targetHeaders=null;
+  const name=byId('journal-name');
+  name.value=title;
+  name.readOnly=true;
+  renderFields(4);
+}
+function setCreationTitle(title) {
+  byId('journal-name').value=title;
+  if(view==='fill') byId('fill-title').textContent=title;
+  if(view==='table') byId('table-title').textContent=title;
+}
+function getNewFields() {
+  const columns=new Set();
+  return activeFields().map(field=>{
+    const label=field.title.trim();
+    if(!label||columns.has(label)) throw new Error('Укажи уникальное название для каждого поля.');
+    if(field.type==='select'&&!optionsFor(field).length) throw new Error('Добавь варианты для «'+label+'».');
+    columns.add(label);
+    return {label,type:field.type==='timestamp'?'time':field.type,required:field.required===true,options:optionsFor(field)};
+  });
+}
+
+function getMasterFields() {
+  if (!targetHeaders) throw new Error('Сначала выбери журнал в мастер-таблице.');
+  const used = new Set();
+  const headers = targetHeaders.slice();
+  return activeFields().map(field=>{
+    const label = field.title.trim();
+    const newColumn = !field.system && field.column==='new-column';
+    let col = field.column;
+    if (newColumn) {
+      if (!label || label.length>180 || /^[=+@-]/.test(label)) throw new Error('Укажи допустимое название новой колонки (до 180 символов).');
+      if (headers.includes(label)) throw new Error('Колонка «'+label+'» уже существует. Выбери её из списка или укажи другое название.');
+      col = headers.length;
+      headers.push(label);
+    }
+    if (!label || !Number.isInteger(col) || !headers[col] || used.has(col)) {
+      throw new Error('Проверь название и привязку поля «'+(label||'Без названия')+'»: выбери свободную колонку.');
+    }
+    used.add(col);
+    return {col,header:headers[col],label,type:field.type==='timestamp'?'time':field.type,
+      required:field.required===true,options:optionsFor(field),...(newColumn?{newColumn:true}:{})};
+  });
+}
+
+function applySavedFields(result) {
+  if (!Array.isArray(result.headers)) return;
+  serverScheduleCode=result.code||serverScheduleCode;
+  schedule=null;nextSlot=null;pendingRuns=[];
+  targetHeaders = result.headers.slice();
+  activeFields().forEach((field,index)=>{
+    const saved = result.fields[index];
+    if (saved) field.column=targetHeaders.indexOf(saved.header);
+  });
+  renderFields();
+  updateScheduleStatus();
+}
+
+window.hismarDraftEditor = {useMasterJournal,getMasterFields,applySavedFields,startNewDocument,setCreationTitle,getNewFields};
+if (window.gcheckUser && window.gcheckUser.type?.trim().toLowerCase()==='администратор') renderFields();
+</script>
+</body>
+</html>

@@ -347,6 +347,36 @@
   }
   .qr-fallback.show{display:block;}
   .qr-fallback a{color:var(--accent); font-weight:600;}
+
+  .constructor-tabs{display:flex;gap:8px;margin:0 0 16px}
+  .constructor-tabs .btn,.constructor-panel .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--accent);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+  .constructor-panel .btn:disabled{opacity:.55;cursor:default}
+  #constructor-save:not(:disabled){background:var(--accent);color:white;border-color:var(--accent)}
+
+  .constructor-tabs [aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:white}
+  .constructor-panel{padding:18px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+  .constructor-panel label{display:grid;gap:4px;min-width:0;font-size:14px;font-weight:600}
+  .constructor-panel input:not([type=checkbox]),.constructor-panel select,.constructor-panel textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+  .constructor-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .constructor-create-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;background:var(--accent-soft,#edf3ef);border:1px solid var(--border);border-radius:10px;margin:12px 0}
+  .constructor-create-note{grid-column:1/-1;margin:0;font-size:14px;color:var(--text-secondary,#596761)}
+  @media(max-width:600px){.constructor-create-meta{grid-template-columns:1fr}}
+  #constructor-editor{display:block;width:100%;height:420px;min-height:320px;border:0;margin-top:16px}
+  #constructor-share-dialog{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);padding:20px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);overflow:auto}
+  #constructor-share-dialog::backdrop{background:rgba(22,31,28,.55)}
+  #constructor-share-dialog h2{margin:0;font-size:20px}
+  .share-heading{display:flex;align-items:start;justify-content:space-between;gap:12px}
+  .share-heading form{margin:0}
+  #constructor-share-caption{margin:4px 0 14px;overflow-wrap:anywhere}
+  #constructor-share-image{display:block;width:min(100%,230px);height:auto;margin:16px auto}
+  #constructor-share-image[hidden]{display:none}
+  .share-sizes{min-width:0;margin:0;padding:0;border:0}
+  .share-sizes legend{padding:0;font-size:14px;font-weight:600}
+  .share-sizes .constructor-actions{margin-bottom:0}
+  #constructor-share-status:empty{display:none}
+  #constructor-status{margin:12px 0 0}
+  #constructor-status:empty{display:none}
+  #master-list-panel[hidden],#constructor-panel[hidden],#constructor-preview[hidden],.constructor-panel [hidden]{display:none}
 </style>
 </head>
 <body>
@@ -365,6 +395,58 @@
     
   </header>
 
+  <nav class="constructor-tabs" aria-label="Разделы мастер-таблицы">
+    <button class="btn" type="button" id="master-tab-list" aria-pressed="true">Каталог</button>
+    <button class="btn" type="button" id="master-tab-constructor" aria-pressed="false">Конструктор</button>
+  </nav>
+  <section id="constructor-panel" class="constructor-panel" hidden>
+    <h2>Конструктор документов</h2>
+    <p>Создай документ с собственной таблицей или настрой существующий журнал.</p>
+    <label>Журнал
+      <select id="constructor-journal" disabled><option value="">Черновик без привязки</option></select>
+    </label>
+    <div class="constructor-actions">
+      <button class="btn" id="constructor-new" type="button" disabled>Создать документ</button>
+      <button class="btn" id="constructor-cancel-new" type="button" hidden>Отменить создание</button>
+    </div>
+    <form id="constructor-create-meta" class="constructor-create-meta" hidden>
+      <label>Тип документа<select id="constructor-type" required></select></label>
+      <label>Код документа<input id="constructor-code" required maxlength="40"></label>
+      <label>Название документа<input id="constructor-name" required maxlength="160" placeholder="Например, Журнал контроля температуры"></label>
+      <label>Категории<input id="constructor-tags" required maxlength="400" placeholder="Санитария, АХО"></label>
+      <p class="constructor-create-note">Документ будет создан в своей папке. На старте доступ получит администратор, права остальных ролей задаются в таблице «Должности и права».</p>
+    </form>
+    <div class="constructor-actions">
+      <button class="btn" id="constructor-save" type="button" disabled>Сохранить настройки журнала</button>
+      <a class="btn" id="constructor-preview" hidden>Открыть форму с записью в тестовую таблицу</a>
+      <button class="btn" id="constructor-share" type="button" aria-haspopup="dialog" hidden>Поделиться формой</button>
+      <button class="btn" id="constructor-activate" type="button" hidden>Подключить рабочий журнал</button>
+    </div>
+    <p id="constructor-status" role="status"></p>
+    <iframe id="constructor-editor" title="Редактор полей и автозаполнения"></iframe>
+  </section>
+  <dialog id="constructor-share-dialog" class="constructor-panel" aria-labelledby="constructor-share-title">
+    <div class="share-heading">
+      <h2 id="constructor-share-title">Поделиться формой</h2>
+      <form method="dialog"><button class="btn" type="submit" aria-label="Закрыть">×</button></form>
+    </div>
+    <p id="constructor-share-caption"></p>
+    <label>Ссылка на форму<input id="constructor-share-link" type="url" readonly></label>
+    <div class="constructor-actions">
+      <button class="btn" id="constructor-share-copy" type="button">Копировать ссылку</button>
+    </div>
+    <img id="constructor-share-image" alt="" hidden>
+    <fieldset class="share-sizes">
+      <legend>Скачать QR-код в PNG</legend>
+      <div class="constructor-actions">
+        <button class="btn" type="button" data-qr-width="200">200 px</button>
+        <button class="btn" type="button" data-qr-width="500">500 px</button>
+        <button class="btn" type="button" data-qr-width="1000">1000 px</button>
+      </div>
+    </fieldset>
+    <p id="constructor-share-status" role="status"></p>
+  </dialog>
+  <section id="master-list-panel">
   <div class="search-box">
     <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     <input type="text" id="searchInput" placeholder="Поиск по названию или коду" autocomplete="off">
@@ -374,6 +456,7 @@
   <div class="master-list" id="masterList">
     <div class="loading-state">Загрузка...</div>
   </div>
+  </section>
 </div>
 
 <!-- QR-модалка -->
@@ -403,16 +486,20 @@
   const rowCount = document.getElementById('rowCount');
   const searchInput = document.getElementById('searchInput');
 
-  loadJournalCatalog()
-    .then(data => {
-      journals = data.map(j => Object.assign({}, j, {
-        tags: (j.tags || []).map(t => t === 'Учет' ? 'Учёт' : t)
-      }));
-      draw();
-    })
+  function showMasterCatalog(data) {
+    journals = data.map(j => Object.assign({}, j, {
+      tags: (j.tags || []).map(t => t === 'Учет' ? 'Учёт' : t)
+    }));
+    draw();
+  }
+  document.addEventListener('hismar:catalog-updated',event=>showMasterCatalog(event.detail));
+  function refreshMasterCatalog(options){return loadJournalCatalog(options)
+    .then(showMasterCatalog)
     .catch(() => {
       masterList.innerHTML = '<div class="empty-state">Не удалось загрузить каталог журналов.</div>';
-    });
+    });}
+  window.refreshMasterCatalog=()=>refreshMasterCatalog({cache:'no-cache'});
+  refreshMasterCatalog({staleWhileRevalidate:true});
 
     function qrDownloadUrl(driveId){
     return `https://drive.google.com/uc?export=download&id=${driveId}`;
@@ -608,5 +695,9 @@
   }
 </script>
 
+<script src="constructor-api.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="constructor-share.js"></script>
+<script src="master-constructor.js"></script>
 </body>
 </html>

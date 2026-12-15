@@ -3,6 +3,7 @@
 <head>
 <script src="auth-guard.js"></script>
 <script src="journal-catalog.js"></script>
+<script src="constructor-api.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Журнал — Hismar Check</title>
@@ -443,6 +444,13 @@
           return;
         }
 
+        if (isConstructorJournal(journal)) {
+          window.hismarConstructor('builderRows',{journal:journalId})
+            .then(data=>initTable(data.values||[]))
+            .catch(err=>showError('Не удалось загрузить записи. '+err.message));
+          return;
+        }
+
         const range = encodeURIComponent(journal.sheetName);
         const apiUrl = `https://sheets.googleapis.com/v4/spreadsheets/${journal.sheetId}/values/${range}?key=${API_KEY}`;
 
@@ -505,6 +513,25 @@
       btn.setAttribute('aria-pressed', nowActive ? 'true' : 'false');
       btn.setAttribute('aria-label', nowActive ? 'Убрать из избранного' : 'Добавить в избранное');
     });
+  }
+
+  function isConstructorJournal(item) {
+    try {
+      const url=new URL(item.formUrl,location.href);
+      return /(?:^|\/)constructor-fill(?:\.html)?$/.test(url.pathname) && url.searchParams.get('id')===item.id;
+    } catch {return false;}
+  }
+
+  function renderCell(value) {
+    if(isConstructorJournal(journal)) {
+      try {
+        const url=new URL(value);
+        if(url.protocol==='https:'&&url.hostname==='drive.google.com'&&url.pathname.startsWith('/file/d/')) {
+          return '<a href="'+escapeHtml(url.href)+'" target="_blank" rel="noopener">Открыть фото</a>';
+        }
+      } catch {}
+    }
+    return escapeHtml(value);
   }
 
   // ===== Данные =====
@@ -625,7 +652,7 @@
     }).join('') + '</tr></thead>';
 
     const tbodyHtml = '<tbody>' + slice.map(r =>
-      '<tr>' + r.cells.map(c => `<td title="${escapeHtml(c)}">${escapeHtml(c)}</td>`).join('') + '</tr>'
+      '<tr>' + r.cells.map(c => `<td title="${escapeHtml(c)}">${renderCell(c)}</td>`).join('') + '</tr>'
     ).join('') + '</tbody>';
 
     contentEl.innerHTML = `<div class="table-scroll" id="tableScroll"><table>${theadHtml}${tbodyHtml}</table></div>`;

@@ -493,13 +493,13 @@
     draw();
   }
   document.addEventListener('hismar:catalog-updated',event=>showMasterCatalog(event.detail));
-  function refreshMasterCatalog(options){return loadJournalCatalog(options)
+  function loadMasterCatalogView(options){return loadJournalCatalog(options)
     .then(showMasterCatalog)
     .catch(() => {
       masterList.innerHTML = '<div class="empty-state">Не удалось загрузить каталог журналов.</div>';
     });}
-  window.refreshMasterCatalog=()=>refreshMasterCatalog({cache:'no-cache'});
-  refreshMasterCatalog({staleWhileRevalidate:true});
+  window.refreshMasterCatalog=()=>loadMasterCatalogView({cache:'no-cache'});
+  loadMasterCatalogView({staleWhileRevalidate:true});
 
     function qrDownloadUrl(driveId){
     return `https://drive.google.com/uc?export=download&id=${driveId}`;

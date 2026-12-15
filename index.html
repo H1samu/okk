@@ -1043,16 +1043,16 @@ function renderUser(){
     }
   });
 
-  loadJournalCatalog()
-    .then(data => {
-      document.getElementById('journalCatalogNotice').hidden =
-        document.documentElement.dataset.journalCatalogSource !== 'master-cache';
-      allJournals = data;
-      journals = visible(allJournals).map(normalizeTags);
-      updateFavBadge();
-      renderTags();
-      renderList();
-    })
+  function showCatalog(data) {
+    document.getElementById('journalCatalogNotice').hidden =
+      document.documentElement.dataset.journalCatalogSource !== 'master-cache';
+    allJournals = data;
+    journals = visible(allJournals).map(normalizeTags);
+    updateFavBadge(); renderTags(); renderList();
+  }
+  document.addEventListener('hismar:catalog-updated',event=>showCatalog(event.detail));
+  loadJournalCatalog({staleWhileRevalidate:true})
+    .then(showCatalog)
     .catch(() => {
       journalList.innerHTML = '<div class="empty-state">Не удалось загрузить каталог журналов.</div>';
     });

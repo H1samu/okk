@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Заполнение журнала — Hismar Check</title>
+  <script src="auth-guard.js"></script>
+  <script src="constructor-api.js"></script>
+  <link rel="stylesheet" href="constructor-form.css">
+  <script src="constructor-questions.js"></script>
+</head>
+<body class="journal-entry">
+<main class="entry-shell">
+  <a class="entry-back" id="entry-back" href="master.html#constructor">Конструктор</a>
+  <img class="entry-banner" src="constructor-logo.png" alt="ITLE Kitchen · Halal 360°" width="851" height="279">
+  <h1 class="entry-title" id="journal-title">Заполнение журнала</h1>
+  <form id="pilot-form">
+    <fieldset class="entry-group" id="pilot-fields" disabled>
+      <div class="entry-fields" id="generated-fields"></div>
+    </fieldset>
+    <div class="entry-actions">
+      <button class="entry-submit" id="submit-pilot" type="submit" disabled>Сохранить тестовую запись</button>
+    </div>
+    <p class="entry-status" id="status" role="status">Подключаю журнал…</p>
+  </form>
+  <p class="entry-note" id="entry-destination"><span id="entry-destination-text">Подключаю журнал…</span> <a id="sheet-link" hidden target="_blank" rel="noopener">Открыть тестовую таблицу</a></p>
+</main>
+<script src="constructor-fill.js"></script>
+</body>
+</html>

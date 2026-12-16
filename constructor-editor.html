@@ -194,6 +194,14 @@ main{padding:0 0 2px}
 </fieldset>
 <div>
 <h2>Значения для автоматической строки</h2>
+<div id="schedule-data-controls" class="config schedule-grid" hidden>
+<label>Наборы данных<select id="schedule-data-mode">
+<option value="shared">Общие для всех запусков</option>
+<option value="per-time">Отдельно для каждого времени</option>
+</select></label>
+<label id="schedule-data-time-label" hidden>Запуск (МСК)<select id="schedule-data-time"></select></label>
+<small id="schedule-data-help" class="muted" hidden>Пробная запись использует данные выбранного запуска.</small>
+</div>
 <div id="auto-values"></div>
 </div>
 <div class="actions">
@@ -253,6 +261,8 @@ const wallTimeLabel = new Intl.DateTimeFormat('ru-RU', {
   timeZone:'UTC', dateStyle:'short', timeStyle:'medium'
 });
 let schedule = null;
+const dailyValues = [];
+let editingRun = 0;
 let serverScheduleCode = '';
 let serverScheduleInfo = null;
 let scheduleBusy = false;
@@ -716,11 +726,11 @@ function timeWithSpread(slot, spreadSeconds) {
 function queueNextRun(notBefore = -Infinity) {
   const spreadMs = schedule.spreadSeconds * 1000;
   // A later nominal slot can run earlier once its offset is applied.
-  while (!pendingRuns.length || nextSlot - spreadMs <= pendingRuns[0]) {
+  while (!pendingRuns.length || nextSlot - spreadMs <= pendingRuns[0].planned) {
     const planned = timeWithSpread(nextSlot, schedule.spreadSeconds);
     if (planned > notBefore) {
-      pendingRuns.push(planned);
-      pendingRuns.sort((a, b) => a - b);
+      pendingRuns.push({nominal:nextSlot, planned});
+      pendingRuns.sort((a, b) => a.planned - b.planned || a.nominal - b.nominal);
     }
     nextSlot = nextScheduledSlot(schedule, nextSlot);
   }
@@ -737,10 +747,17 @@ function renderDailyTimes(focusIndex) {
     input.type = 'time';
     input.required = true;
     input.value = time;
-    input.addEventListener('input', () => { dailyTimes[index] = input.value; });
+    input.addEventListener('input', () => {
+      dailyTimes[index] = input.value;
+      renderScheduleDataControls();
+    });
     inputs.push(input);
     const remove = button('Убрать', () => {
       dailyTimes.splice(index, 1);
+      dailyValues.splice(index, 1);
+      if (editingRun > index) editingRun--;
+      editingRun = Math.min(editingRun, dailyTimes.length - 1);
+      renderScheduleValues();
       renderDailyTimes(Math.min(index, dailyTimes.length - 1));
     }, 'Убрать время запуска ' + (index + 1));
     remove.disabled = dailyTimes.length === 2;
@@ -750,7 +767,7 @@ function renderDailyTimes(focusIndex) {
   inputs[focusIndex]?.focus();
 }
 
-function autoField(field) {
+function autoField(field, settings = field) {
   const block = document.createElement('fieldset');
   block.className = 'auto-field';
   const legend = document.createElement('legend');
@@ -778,38 +795,38 @@ function autoField(field) {
   const mode = document.createElement('select');
   mode.add(new Option('Конкретное значение', 'fixed'));
   mode.add(new Option('Из набора значений', 'pool'));
-  mode.value = field.autoMode ?? 'fixed';
+  mode.value = settings.autoMode ?? 'fixed';
   const controls = document.createElement('div');
   config.append(labeled('Способ заполнения', mode), controls);
   block.append(config);
 
   function renderOptions(focusIndex) {
-    field.autoOptions ??= [''];
+    settings.autoOptions ??= [''];
     const options = document.createElement('div');
     options.className = 'auto-options';
     const note = document.createElement('p');
     note.className = 'muted';
     note.textContent = 'Один вариант используется всегда. Из нескольких при каждом запуске выбирается случайный.';
     options.append(note);
-    field.autoOptions.forEach((value, index) => {
+    settings.autoOptions.forEach((value, index) => {
       const row = document.createElement('div');
       row.className = 'option-row';
       const control = valueControl(field);
       control.value = value;
       if (control.selectedIndex === -1) control.value = '';
-      field.autoOptions[index] = control.value;
-      control.addEventListener('input', () => { field.autoOptions[index] = control.value; });
+      settings.autoOptions[index] = control.value;
+      control.addEventListener('input', () => { settings.autoOptions[index] = control.value; });
       const remove = button('Убрать', () => {
-        field.autoOptions.splice(index, 1);
-        renderOptions(Math.min(index, field.autoOptions.length - 1));
+        settings.autoOptions.splice(index, 1);
+        renderOptions(Math.min(index, settings.autoOptions.length - 1));
       }, 'Убрать вариант ' + (index + 1));
-      remove.disabled = field.autoOptions.length === 1;
+      remove.disabled = settings.autoOptions.length === 1;
       row.append(labeled('Вариант ' + (index + 1), control), remove);
       options.append(row);
     });
     options.append(button('Добавить вариант', () => {
-      field.autoOptions.push('');
-      renderOptions(field.autoOptions.length - 1);
+      settings.autoOptions.push('');
+      renderOptions(settings.autoOptions.length - 1);
     }));
     controls.replaceChildren(options);
     if (focusIndex !== undefined) options.querySelectorAll('input, select, textarea')[focusIndex]?.focus();
@@ -821,19 +838,55 @@ function autoField(field) {
       return;
     }
     const control = valueControl(field);
-    control.value = field.autoValue ?? '';
+    control.value = settings.autoValue ?? '';
     if (control.selectedIndex === -1) control.value = '';
-    field.autoValue = control.value;
-    control.addEventListener('input', () => { field.autoValue = control.value; });
+    settings.autoValue = control.value;
+    control.addEventListener('input', () => { settings.autoValue = control.value; });
     controls.replaceChildren(labeled('Значение', control));
   }
 
   mode.addEventListener('change', () => {
-    field.autoMode = mode.value;
+    settings.autoMode = mode.value;
     renderValue();
   });
   renderValue();
   return block;
+}
+
+function usesSeparateScheduleData() {
+  return byId('frequency').value === 'multiple' && byId('schedule-data-mode').value === 'per-time';
+}
+
+function runFieldSettings(index, field) {
+  dailyValues[index] ??= new Map();
+  const values = dailyValues[index];
+  const key = field.id + ':' + field.type;
+  if (!values.has(key)) {
+    values.set(key, {autoMode:field.autoMode, autoValue:field.autoValue, autoOptions:[...(field.autoOptions ?? [''])]});
+  }
+  return values.get(key);
+}
+
+function renderScheduleDataControls() {
+  const multiple = byId('frequency').value === 'multiple';
+  const separate = usesSeparateScheduleData();
+  byId('schedule-data-controls').hidden = !multiple;
+  byId('schedule-data-mode').disabled = !multiple;
+  byId('schedule-data-time-label').hidden = !separate;
+  byId('schedule-data-help').hidden = !separate;
+  const select = byId('schedule-data-time');
+  select.disabled = !separate;
+  if (separate) {
+    select.replaceChildren(...dailyTimes.map((time, index) => new Option(time || 'Запуск ' + (index + 1), index)));
+    select.value = String(editingRun);
+  }
+}
+
+function renderScheduleValues() {
+  renderScheduleDataControls();
+  const separate = usesSeparateScheduleData();
+  byId('auto-values').replaceChildren(...activeFields().map(field =>
+    autoField(field, separate ? runFieldSettings(editingRun, field) : field)));
 }
 
 function renderSchedule() {
@@ -852,13 +905,24 @@ function renderSchedule() {
   byId('month-day').disabled = frequency !== 'monthly';
   byId('test-schedule').disabled = !enabled || scheduleBusy;
   renderScheduleControls();
-  const values = byId('auto-values');
-  values.replaceChildren(...activeFields().map(autoField));
+  renderScheduleValues();
 }
 
 function autoCandidates(field) {
   const values = field.autoMode === 'pool' ? field.autoOptions ?? [] : [field.autoValue];
   return values.filter(value => value?.trim());
+}
+
+function readScheduleDataset(settingsFor) {
+  const employee = settingsFor(employeeField);
+  return {
+    employeeMode:employee.autoMode ?? 'fixed',
+    employees:activeFields().includes(employeeField) ? autoCandidates(employee) : [],
+    fields:Object.fromEntries(activeFields().filter(field => !field.system && field.type !== 'photo').map(field => {
+      const settings = settingsFor(field);
+      return [field.id, {type:field.type, mode:settings.autoMode ?? 'fixed', candidates:autoCandidates(settings)}];
+    }))
+  };
 }
 
 function readSchedule() {
@@ -874,17 +938,23 @@ function readSchedule() {
     byId('schedule-status').textContent = 'Для каждого запуска укажи своё время.';
     return null;
   }
+  const separate = usesSeparateScheduleData();
+  const entries = times.map((time, index) => ({
+    time:timeOffset(time),
+    ...(separate ? readScheduleDataset(field => runFieldSettings(index, field)) : {})
+  })).sort((a, b) => a.time - b.time);
   return {
     frequency,
-    times: times.map(timeOffset).sort((a, b) => a - b),
+    times:entries.map(entry => entry.time),
     spreadSeconds: Number(byId('time-spread').value) * 60,
     weekdays: checkedDays,
-    monthDay: Number(byId('month-day').value),
-    employees: activeFields().includes(employeeField) ? autoCandidates(employeeField) : [],
-    fields: Object.fromEntries(activeFields()
-      .filter(field => !field.system && field.type !== 'photo')
-      .map(field => [field.id, {type:field.type, candidates:autoCandidates(field)}]))
+    monthDay:Number(byId('month-day').value),
+    ...(separate ? {perTime:entries} : readScheduleDataset(field => field))
   };
+}
+
+function scheduleDataset(config, time) {
+  return config.perTime ? config.perTime.find(entry => entry.time === time) : config;
 }
 
 function pickValue(values) {
@@ -920,15 +990,23 @@ function renderScheduleControls() {
 
 function schedulePayload(config) {
   if (!config) return null;
+  function payloadDataset(dataset) {
+    return {
+      employeeMode:dataset.employeeMode, employees:dataset.employees,
+      fields:activeFields().filter(field => !field.system && field.type !== 'photo').map(field => {
+        const header=targetHeaders?.[field.column];
+        if (!header) throw new Error('Сначала сохрани настройки полей журнала.');
+        const item=dataset.fields[field.id];
+        return {header,type:item.type,mode:item.mode,candidates:item.candidates};
+      })
+    };
+  }
   return {
     frequency:config.frequency, times:config.times, spreadSeconds:config.spreadSeconds,
     weekdays:config.weekdays, monthDay:config.monthDay,
-    employeeMode:employeeField.autoMode ?? 'fixed', employees:config.employees,
-    fields:activeFields().filter(field=>!field.system && field.type!=='photo').map(field=>{
-      const header=targetHeaders?.[field.column];
-      if(!header) throw new Error('Сначала сохрани настройки полей журнала.');
-      return {header,type:field.type,mode:field.autoMode??'fixed',candidates:config.fields[field.id].candidates};
-    })
+    ...(config.perTime
+      ? {perTime:config.perTime.map(dataset => ({time:dataset.time,...payloadDataset(dataset)}))}
+      : payloadDataset(config))
   };
 }
 
@@ -948,11 +1026,22 @@ function restoreServerSchedule(config) {
     field.autoValue=candidates?.[0]??'';
     field.autoOptions=candidates?.length?[...candidates]:[''];
   };
-  restore(employeeField,config.employeeMode,config.employees);
-  for(const field of activeFields()){
-    if(field.system || field.type==='photo')continue;
-    const stored=config.fields?.find(item=>item.header===targetHeaders?.[field.column]&&item.type===field.type);
-    if(stored)restore(field,stored.mode,stored.candidates);
+  function restoreDataset(dataset, settingsFor) {
+    restore(settingsFor(employeeField),dataset.employeeMode,dataset.employees);
+    for (const field of activeFields()) {
+      if (field.system || field.type === 'photo') continue;
+      const stored=dataset.fields?.find(item=>item.header===targetHeaders?.[field.column]&&item.type===field.type);
+      if (stored) restore(settingsFor(field),stored.mode,stored.candidates);
+    }
+  }
+  if (config.frequency === 'multiple' && config.perTime) {
+    byId('schedule-data-mode').value = 'per-time';
+    dailyTimes.forEach((time,index) => {
+      const dataset=config.perTime.find(entry=>entry.time===timeOffset(time));
+      if (dataset) restoreDataset(dataset,field=>runFieldSettings(index,field));
+    });
+  } else {
+    restoreDataset(config,field=>field);
   }
   renderDailyTimes();
 }
@@ -968,7 +1057,7 @@ function updateScheduleStatus() {
     return;
   }
   byId('schedule-status').textContent = schedule
-    ? 'Ближайшее заполнение — ' + wallTimeLabel.format(pendingRuns[0]) + ' МСК.'
+    ? 'Ближайшее заполнение — ' + wallTimeLabel.format(pendingRuns[0].planned) + ' МСК.'
     : 'Расписание выключено.';
 }
 
@@ -979,11 +1068,12 @@ function addRecord(values, time, employee) {
 function runSchedule() {
   if (serverScheduleCode || !schedule) return;
   const now = moscowWallTime();
-  if (now < pendingRuns[0]) return;
+  if (now < pendingRuns[0].planned) return;
   let added = 0;
-  while (pendingRuns[0] <= now) {
-    const planned = pendingRuns.shift();
-    addRecord(chooseAutoValues(schedule), wallTimeLabel.format(planned), pickValue(schedule.employees));
+  while (pendingRuns[0].planned <= now) {
+    const run = pendingRuns.shift();
+    const dataset = scheduleDataset(schedule, run.nominal % 86_400_000);
+    addRecord(chooseAutoValues(dataset), wallTimeLabel.format(run.planned), pickValue(dataset.employees));
     added++;
     queueNextRun();
   }
@@ -1000,10 +1090,17 @@ for (const day of [1, 2, 3, 4, 5, 6, 0]) {
 }
 renderDailyTimes();
 byId('add-daily-time').addEventListener('click', () => {
+  if (dailyTimes.length >= 48) return;
   dailyTimes.push('');
+  renderScheduleDataControls();
   renderDailyTimes(dailyTimes.length - 1);
 });
 byId('frequency').addEventListener('change', renderSchedule);
+byId('schedule-data-mode').addEventListener('change', renderScheduleValues);
+byId('schedule-data-time').addEventListener('change', event => {
+  editingRun = Number(event.target.value);
+  renderScheduleValues();
+});
 byId('schedule-form').addEventListener('submit', async event => {
   event.preventDefault();
   const config = readSchedule();
@@ -1027,7 +1124,8 @@ byId('test-schedule').addEventListener('click', async () => {
   const config = readSchedule();
   if (!config) return;
   if (serverScheduleCode) { await scheduleRequest('builderScheduleTest',config); return; }
-  addRecord(chooseAutoValues(config), wallTimeLabel.format(moscowWallTime()), pickValue(config.employees));
+  const dataset = scheduleDataset(config, config.perTime ? timeOffset(dailyTimes[editingRun]) : undefined);
+  addRecord(chooseAutoValues(dataset), wallTimeLabel.format(moscowWallTime()), pickValue(dataset.employees));
   show('table', 'Добавлена пробная строка.');
 });
 async function scheduleRequest(action,config) {
@@ -1043,6 +1141,7 @@ async function scheduleRequest(action,config) {
     const params={journal:code};
     if(action!=='builderScheduleStatus')params.config=schedulePayload(config);
     if(action==='builderScheduleTest'){
+      if (config.perTime) params.testTime = timeOffset(dailyTimes[editingRun]);
       const key=JSON.stringify(params);
       if(scheduleTestAttempt?.key!==key)scheduleTestAttempt={key,id:crypto.randomUUID()};
       params.requestId=scheduleTestAttempt.id;
@@ -1096,6 +1195,8 @@ function useMasterJournal(journal) {
   nextSlot = null;
   pendingRuns = [];
   dailyTimes.splice(0,dailyTimes.length,'09:00','20:00');
+  dailyValues.length = 0;
+  editingRun = 0;
   byId('schedule-form').reset();
   renderDailyTimes();
   updateScheduleStatus();

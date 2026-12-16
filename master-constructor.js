@@ -13,6 +13,7 @@
   const share = document.getElementById('constructor-share');
   const activate = document.getElementById('constructor-activate');
   let currentPublished=false;
+  let previewForm;
   const newButton = document.getElementById('constructor-new');
   const cancelNew = document.getElementById('constructor-cancel-new');
   const meta = document.getElementById('constructor-create-meta');
@@ -154,6 +155,7 @@
       save.disabled = cancelNew.disabled = frame.inert = true;
       for(const input of meta.querySelectorAll('input,select')) input.disabled=true;
       status.textContent='Создаю папку, таблицу, запись в реестре и права…';
+      const sessionToken = window.gcheckUser?.token;
       const result=await window.hismarConstructor('builderCreate',{...params,requestId:createAttempt.id});
       createMode(false);
       createAttempt=undefined;
@@ -163,7 +165,7 @@
       select.value=result.code;
       await loadChoices(result.code);
       currentPublished=true;
-      setPreview(result.code,true);
+      setPreview(result.code,true,result,sessionToken);
       save.disabled=false;
       status.textContent='Документ создан. Можно открыть рабочую форму или скачать QR-код.';
       window.refreshMasterCatalog?.();
@@ -175,7 +177,7 @@
     }
   }
 
-  function setPreview(code, live) {
+  function setPreview(code, live, form, sessionToken) {
     const url = new URL('constructor-fill.html', location.href);
     url.searchParams.set('id', code);
     preview.href = url.href;
@@ -183,6 +185,9 @@
     preview.hidden=false;
     share.hidden=!live;
     activate.hidden=currentPublished;
+    previewForm = live && form?.fields?.length
+      ? {form:{code,live,title:form.title || select.selectedOptions[0]?.text || code,fields:form.fields},sessionToken}
+      : null;
   }
 
   async function inspect() {
@@ -195,6 +200,7 @@
     frame.inert = true;
     status.textContent = code ? 'Читаю заголовки таблицы…' : '';
     try {
+      const sessionToken = window.gcheckUser?.token;
       const [editor,journal] = await Promise.all([
         openEditor(),
         code ? window.hismarConstructor('builderInspect',{journal:code}) : null
@@ -204,7 +210,7 @@
       currentPublished=journal?.published===true;
       loadedCode = code;
       save.disabled = !code;
-      if (journal?.fields.length) setPreview(code, journal.live);
+      if (journal?.fields.length) setPreview(code, journal.live,journal,sessionToken);
       status.textContent = !journal ? '' : journal.fields.length
         ? (journal.live ? 'Рабочая таблица подключена. Записи из сохранённой формы попадут в неё.' : 'Загружены сохранённые настройки.')
         : 'Проверь поля и их соответствие колонкам.';
@@ -231,9 +237,10 @@
     save.disabled = select.disabled = frame.inert = true;
     status.textContent = 'Сохраняю настройки…';
     try {
+      const sessionToken = window.gcheckUser?.token;
       const result = await window.hismarConstructor('builderSave',{journal:loadedCode,fields});
       (await openEditor()).applySavedFields?.({...result,code:loadedCode});
-      setPreview(loadedCode, result.live);
+      setPreview(loadedCode, result.live,result,sessionToken);
       status.textContent = result.live
         ? 'Настройки сохранены. Можно открыть рабочую форму.'
         : 'Настройки сохранены. Можно открыть форму с записью в тестовую таблицу.';
@@ -256,6 +263,16 @@
       status.textContent='Рабочая форма подключена. Ссылка в каталоге обновлена.';
     }catch(error){status.textContent=error.message;}
     finally{activate.disabled=save.disabled=select.disabled=frame.inert=false;}
+  });
+  preview.addEventListener('click', async event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || preview.hidden || previewForm?.form.code !== loadedCode ||
+        previewForm.sessionToken !== window.gcheckUser?.token || !window.hismarFormHandoff) return;
+    const url = preview.href;
+    const {form, sessionToken} = previewForm;
+    event.preventDefault();
+    await window.hismarFormHandoff.store(form, sessionToken);
+    location.assign(url);
   });
   share.addEventListener('click', () => {
     if (share.hidden || loadedCode !== select.value) return;

@@ -12,3 +12,50 @@ window.hismarConstructor = async (action, params) => {
   if (!result?.ok) throw new Error(result?.error || 'Сервис не подтвердил запрос.');
   return result;
 };
+
+window.hismarFormHandoff = (() => {
+  const key = 'hismar.working-form.handoff';
+  const maxAge = 15000;
+
+  async function sessionFingerprint(token) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function store(form, token) {
+    try {
+      sessionStorage.removeItem(key);
+      if (!token || !form?.live || !form.fields?.length) return;
+      const session = await sessionFingerprint(token);
+      if (window.gcheckUser?.token !== token) return;
+      sessionStorage.setItem(key, JSON.stringify({
+        code: form.code,
+        title: form.title,
+        fields: form.fields,
+        live: true,
+        session,
+        savedAt: Date.now()
+      }));
+    } catch {
+      // Обычная загрузка формы доступна и без sessionStorage.
+    }
+  }
+
+  async function take(code, token) {
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      sessionStorage.removeItem(key);
+      const form = JSON.parse(raw);
+      const age = Date.now() - form.savedAt;
+      if (!token || form.code !== code || form.live !== true || !Array.isArray(form.fields) ||
+          !form.fields.length || !Number.isFinite(age) || age < 0 || age > maxAge) return null;
+      return form.session === await sessionFingerprint(token) && window.gcheckUser?.token === token
+        ? form : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return {store, take};
+})();

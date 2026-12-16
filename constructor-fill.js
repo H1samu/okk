@@ -5,6 +5,8 @@
   const fields = document.getElementById('generated-fields');
   const submit = document.getElementById('submit-pilot');
   const status = document.getElementById('status');
+  const photoResets = [];
+  let renderedFormKey;
   let ready = false;
   let live = false;
   let saving = false;
@@ -15,13 +17,14 @@
     return Boolean(user?.token && (user.allowed === '*' || (Array.isArray(user.allowed)&&user.allowed.includes(code))));
   }
   function updateAccess() {
-    const enabled = ready && canWrite();
-    controls.disabled = submit.disabled = !enabled || saving;
+    const allowed = canWrite();
+    controls.disabled = !renderedFormKey || !allowed || saving;
+    submit.disabled = !ready || !allowed || saving;
     for (const employee of fields.querySelectorAll('[data-employee]')) {
       employee.defaultValue = window.gcheckUser?.name || '';
       employee.value = employee.defaultValue;
     }
-    if (ready && !enabled) status.textContent = 'У твоей роли нет доступа к журналу.';
+    if (ready && !allowed) status.textContent = 'У твоей роли нет доступа к журналу.';
   }
   const photoTypes = ['image/jpeg','image/png','image/webp'];
   const photoLimit = 5*1024*1024;
@@ -71,7 +74,7 @@
       clearPreview();
       input.focus();
     });
-    form.addEventListener('reset', () => {
+    photoResets.push(() => {
       input.setCustomValidity('');
       clearPreview();
     });
@@ -126,10 +129,36 @@
     }
     return window.hismarFormQuestions.control(field.label, control.required, control);
   }
+  form.addEventListener('reset', () => photoResets.forEach(reset => reset()));
+
+  function renderFields(result) {
+    const key = JSON.stringify([result.live === true, result.fields.map(field => [
+      field.col, field.header, field.label, field.type, field.required === true, field.options || []
+    ])]);
+    if (key === renderedFormKey) return false;
+    photoResets.splice(0).forEach(reset => reset());
+    fields.replaceChildren(...result.fields.map(fieldControl));
+    if (!renderedFormKey) performance.mark('hismar-form-fields-visible');
+    renderedFormKey = key;
+    return true;
+  }
+
   document.addEventListener('gcheck:user', updateAccess);
 
   if (window.gcheckUser) {
-    window.hismarConstructor('builderForm',{journal:code}).then(result=>{
+    const sessionToken = window.gcheckUser.token;
+    let checking = true;
+    const verifiedForm = window.hismarConstructor('builderForm',{journal:code});
+    window.hismarFormHandoff?.take(code, sessionToken).then(snapshot => {
+      if (!checking || !snapshot || !canWrite()) return;
+      document.getElementById('journal-title').textContent = snapshot.title;
+      renderFields(snapshot);
+      status.textContent = 'Проверяю доступ и актуальность формы…';
+      updateAccess();
+    });
+    verifiedForm.then(result=>{
+      checking = false;
+      if (window.gcheckUser?.token !== sessionToken) throw new Error('Вход изменился. Открой форму заново.');
       document.getElementById('journal-title').textContent = result.title;
       live = result.live === true;
       document.title = result.title + ' — Hismar Check';
@@ -146,12 +175,22 @@
         back.textContent = 'Все журналы';
       }
       sheetLink.hidden = false;
-      fields.replaceChildren(...result.fields.map(fieldControl));
+      const hadPreview = Boolean(renderedFormKey);
+      const changed = renderFields(result);
       revision = result.revision;
       ready = true;
-      status.textContent = '';
+      status.textContent = hadPreview && changed ? 'Форма обновилась. Проверь поля перед сохранением.' : '';
       updateAccess();
-    }).catch(error=>{status.textContent=error.message;});
+      if (!submit.disabled) performance.mark('hismar-form-submit-ready');
+    }).catch(error=>{
+      checking = false;
+      ready = false;
+      renderedFormKey = undefined;
+      photoResets.splice(0).forEach(reset => reset());
+      fields.replaceChildren();
+      updateAccess();
+      status.textContent=error.message;
+    });
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();

@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Журналы — Hismar Check</title>
-<script src="auth-guard.js"></script>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<script src="auth-guard.js" data-form-profile="catalog"></script>
+<script src="constructor-api.js"></script>
 <script src="journal-catalog.js"></script>
 <script src="favorites.js"></script>
 <link rel="manifest" href="manifest.json">
@@ -1049,6 +1051,7 @@ function renderUser(){
     allJournals = data;
     journals = visible(allJournals).map(normalizeTags);
     updateFavBadge(); renderTags(); renderList();
+    window.hismarFormHandoff?.preload?.(journals);
   }
   document.addEventListener('hismar:catalog-updated',event=>showCatalog(event.detail));
   loadJournalCatalog({staleWhileRevalidate:true})

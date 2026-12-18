@@ -68,17 +68,29 @@ window.hismarFormHandoff = (() => {
     });
   }
   async function remember(code, result, token) {
+    return rememberBatch([code],result ? [{...result,code}] : [],token,Date.now());
+  }
+  async function rememberBatch(codes, forms, token, started) {
     try {
       const session = await sessionFingerprint(token);
       if (!token || window.gcheckUser?.token !== token ||
           JSON.parse(localStorage.getItem('gcheck_auth'))?.token !== token) return;
-      const list = recent(session).filter(item => item.code !== code);
-      if (result?.live === true && result.fields?.length) {
-        const fields = result.fields.map(({col,header,label,type,required,options}) =>
+      const current = JSON.parse(localStorage.getItem('gcheck_auth'));
+      const allowed = code => current.allowed === '*' ||
+        (Array.isArray(current.allowed) && current.allowed.includes(code));
+      const list = recent(session).filter(item => allowed(item.code) &&
+        (!codes.includes(item.code) || item.savedAt > started));
+      const seen = new Set(list.map(item=>item.code));
+      const savedAt = Date.now();
+      for (const {code,title,fields,live} of forms) {
+        if (!codes.includes(code) || !allowed(code) || seen.has(code) ||
+            live !== true || !Array.isArray(fields) || !fields.length) continue;
+        seen.add(code);
+        const clean = fields.map(({col,header,label,type,required,options}) =>
           ({col,header,label,type,required,options}));
-        list.unshift({code,title:result.title,fields,live:true,session,savedAt:Date.now()});
+        list.unshift({code,title,fields:clean,live:true,session,savedAt});
       }
-      localStorage.setItem(schemas, JSON.stringify(list.slice(0,12)));
+      localStorage.setItem(schemas, JSON.stringify(list.slice(0,200)));
     } catch { /* Нет доступа к хранилищу — используем обычную загрузку. */ }
   }
   async function preview(code, token) {
@@ -90,5 +102,42 @@ window.hismarFormHandoff = (() => {
         return recent(session).find(item => item.code === code);
     } catch { return null; }
   }
-  return {store, take, preview, remember};
+  const requested = new Set();
+  let startedBatch = false;
+  async function preload(journals) {
+    const token = window.gcheckUser?.token;
+    if (!token) return;
+    const path = new URL('constructor-fill.html',location.href);
+    const codes = [];
+    for (const journal of journals) {
+      try {
+        const url = new URL(journal.formUrlPrefill || journal.formUrl, location.href);
+        const code = url.searchParams.get('id');
+        if (url.origin !== path.origin || url.pathname !== path.pathname ||
+            !code || code !== journal.id || code.length>100 || requested.has(code)) continue;
+        requested.add(code);
+        codes.push(code);
+      } catch { /* Сторонняя ссылка не участвует в предзагрузке. */ }
+    }
+    if (!codes.length) {
+      if (!startedBatch) window.gcheckFormProfile?.();
+      return;
+    }
+    if (!startedBatch) window.gcheckBatchStarted?.();
+    startedBatch = true;
+    while (codes.length && window.gcheckUser?.token === token) {
+      const batch = codes.splice(0,100);
+      while (batch.length>1 && JSON.stringify(batch).length>5000) codes.unshift(batch.pop());
+      const started = Date.now();
+      try {
+        const result = await window.hismarConstructor('builderForms',{journals:batch});
+        window.gcheckFormProfile?.(result.profile);
+        if (Array.isArray(result.forms)) await rememberBatch(batch,result.forms,token,started);
+      } catch {
+        window.gcheckFormProfile?.();
+        for (const code of batch) requested.delete(code);
+      }
+    }
+  }
+  return {store, take, preview, remember, preload};
 })();

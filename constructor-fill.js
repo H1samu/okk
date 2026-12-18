@@ -179,16 +179,24 @@
     let checking = true;
     const verifiedForm = window.initialForm || window.hismarConstructor('builderForm',{journal:code});
     const handoff = window.hismarFormHandoff;
-    (handoff?.preview || handoff?.take)?.(code, sessionToken).then(snapshot => {
-      if (!checking || !snapshot || !canWrite()) return;
+    // Каталог может закончить загрузку уже после открытия новой вкладки.
+    function showPreview(snapshot) {
+      if (!checking || renderedFormKey || !snapshot || !canWrite()) return;
       document.getElementById('journal-title').textContent = snapshot.title;
       try { renderFields(snapshot); } catch { return; }
       submit.textContent = 'Сохранить запись';
       document.getElementById('entry-destination-text').textContent = 'Рабочий журнал';
       status.textContent = 'Проверяю доступ и актуальность формы…';
       updateAccess();
-    });
+    }
+    function onSchemas(event) {
+      if (event.key === 'hismar.form.schemas' && checking && !renderedFormKey)
+        handoff?.preview?.(code,sessionToken).then(showPreview);
+    }
+    window.addEventListener('storage', onSchemas);
+    (handoff?.preview || handoff?.take)?.(code, sessionToken).then(showPreview);
     verifiedForm.then(result=>{
+      window.removeEventListener('storage',onSchemas);
       checking = false;
       if (!sameSession() || window.gcheckUser?.token !== sessionToken) throw new Error('Вход изменился. Открой форму заново.');
       document.getElementById('journal-title').textContent = result.title;
@@ -216,6 +224,7 @@
       updateAccess();
       if (!submit.disabled) performance.mark('hismar-form-submit-ready');
     }).catch(error=>{
+      window.removeEventListener('storage',onSchemas);
       checking = false;
       handoff?.remember?.(code,null,sessionToken);
       ready = false;

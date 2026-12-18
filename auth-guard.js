@@ -119,12 +119,23 @@
   });
   window.addEventListener('online', recheckSession);
   if (document.currentScript?.hasAttribute('data-form-profile')) {
-    // builderForm уже вызывает verify. При сбое или старом API проверяем отдельно.
-    var fallback = setTimeout(recheckSession, 12000);
-    window.gcheckFormProfile = function(profile){
+    // Один verify внутри builderForm или builderForms. Если каталог задержался,
+    // проверка профиля не должна зависеть от его доступности.
+    var catalog = document.currentScript.dataset?.formProfile === 'catalog';
+    var finished = false;
+    function finishProfile(profile){
+      if(finished) return;
+      finished = true;
       clearTimeout(fallback);
-      if (profile?.ok) applyProfile(s.token,profile);
+      if(profile?.ok) applyProfile(s.token,profile);
       else recheckSession();
+    }
+    var fallback = setTimeout(finishProfile, catalog ? 700 : 12000);
+    window.gcheckFormProfile = finishProfile;
+    if(catalog) window.gcheckBatchStarted = function(){
+      if(finished) return;
+      clearTimeout(fallback);
+      fallback = setTimeout(finishProfile, 6000);
     };
   } else recheckSession();
 })();

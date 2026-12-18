@@ -18,6 +18,7 @@
 
   function toLogin(){
     localStorage.removeItem(AUTH_KEY);
+    localStorage.removeItem('hismar.form.schemas');
     var here = encodeURIComponent(location.pathname.split('/').pop() + location.search);
     location.replace('login.html?redirect=' + here);
   }
@@ -49,6 +50,7 @@
   // Выход по кнопке: window.gcheckLogout()
   window.gcheckLogout = function(){
     localStorage.removeItem(AUTH_KEY);
+    localStorage.removeItem('hismar.form.schemas');
     location.replace('login.html');
   };
 
@@ -87,25 +89,28 @@
         return r.json();
       })
       .then(function(res){
-        var cur = readSession();
-        if(!cur || cur.token !== session.token) return;
-        if(res && res.ok){
-          cur.checkedAt = Date.now();
-          cur.name = res.name || cur.name;
-          cur.type = res.type || cur.type;
-          cur.position = res.position;
-          cur.allowed = res.allowed;
-          if(Array.isArray(res.blocks)) cur.blocks = res.blocks;
-          localStorage.setItem(AUTH_KEY, JSON.stringify(cur));
-          updateUser(cur);
-          document.dispatchEvent(new Event('gcheck:user'));
-        } else if(res && (res.error === 'invalid' || res.error === 'expired' || res.error === 'inactive')){
-          toLogin();
-        }
-        // прочие ошибки сервера игнорируем, чтобы сбой скрипта не выкидывал всех
+        applyProfile(session.token, res);
       })
       .catch(function(){ /* при сбое связи оставляем сохранённую сессию */ })
       .finally(function(){ checking = false; });
+  }
+
+  function applyProfile(token, res){
+    var cur = readSession();
+    if(!cur || cur.token !== token) return;
+    if(res && res.ok){
+      cur.checkedAt = Date.now();
+      cur.name = res.name || cur.name;
+      cur.type = res.type || cur.type;
+      cur.position = res.position;
+      cur.allowed = res.allowed;
+      if(Array.isArray(res.blocks)) cur.blocks = res.blocks;
+      localStorage.setItem(AUTH_KEY, JSON.stringify(cur));
+      updateUser(cur);
+      document.dispatchEvent(new Event('gcheck:user'));
+    } else if(res && (res.error === 'invalid' || res.error === 'expired' || res.error === 'inactive')){
+      toLogin();
+    }
   }
 
   document.addEventListener('visibilitychange', recheckSession);
@@ -113,5 +118,13 @@
     if(event.persisted) recheckSession();
   });
   window.addEventListener('online', recheckSession);
-  recheckSession();
+  if (document.currentScript?.hasAttribute('data-form-profile')) {
+    // builderForm уже вызывает verify. При сбое или старом API проверяем отдельно.
+    var fallback = setTimeout(recheckSession, 12000);
+    window.gcheckFormProfile = function(profile){
+      clearTimeout(fallback);
+      if (profile?.ok) applyProfile(s.token,profile);
+      else recheckSession();
+    };
+  } else recheckSession();
 })();

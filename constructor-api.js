@@ -57,5 +57,38 @@ window.hismarFormHandoff = (() => {
     }
   }
 
-  return {store, take};
+  // Новая вкладка из каталога не наследует sessionStorage.
+  const schemas = 'hismar.form.schemas';
+  function recent(session) {
+    const list = JSON.parse(localStorage.getItem(schemas) || '[]');
+    return list.filter(item => {
+      const age = Date.now() - item.savedAt;
+      return item.session === session && age >= 0 && age < 30*60*1000 &&
+        item.live === true && Array.isArray(item.fields) && item.fields.length;
+    });
+  }
+  async function remember(code, result, token) {
+    try {
+      const session = await sessionFingerprint(token);
+      if (!token || window.gcheckUser?.token !== token ||
+          JSON.parse(localStorage.getItem('gcheck_auth'))?.token !== token) return;
+      const list = recent(session).filter(item => item.code !== code);
+      if (result?.live === true && result.fields?.length) {
+        const fields = result.fields.map(({col,header,label,type,required,options}) =>
+          ({col,header,label,type,required,options}));
+        list.unshift({code,title:result.title,fields,live:true,session,savedAt:Date.now()});
+      }
+      localStorage.setItem(schemas, JSON.stringify(list.slice(0,12)));
+    } catch { /* Нет доступа к хранилищу — используем обычную загрузку. */ }
+  }
+  async function preview(code, token) {
+    const handoff = await take(code,token);
+    if (handoff) return handoff;
+    try {
+      const session = await sessionFingerprint(token);
+      if (token && window.gcheckUser?.token === token)
+        return recent(session).find(item => item.code === code);
+    } catch { return null; }
+  }
+  return {store, take, preview, remember};
 })();

@@ -72,7 +72,7 @@
     didLoad = true;
     status.textContent = 'Загружаю каталог…';
     try {
-      const result = await window.hismarConstructor('builderTypes',{});
+      const result = await window.hismarConstructor('builderTypes',initialCode ? {journal:initialCode} : {});
       types = result.types;
       typeSelect.replaceChildren(...types.map(type=>new Option(type.name,type.prefix)));
       select.replaceChildren(new Option('Черновик без привязки',''),...result.journals.map(journal=>new Option(journal.name,journal.id)));
@@ -83,7 +83,10 @@
         initialCode = null;
       }
       status.textContent = result.journals.length ? '' : 'Можно создать первый документ.';
-      if(select.value && !preferred) await inspect();
+      if(select.value && !preferred) {
+        if (result.inspectError) status.textContent=result.inspectError;
+        else await inspect(result.selected);
+      }
     } catch (error) {
       status.textContent = 'Не удалось загрузить настройки конструктора. ' + error.message;
       didLoad = false;
@@ -190,7 +193,7 @@
       : null;
   }
 
-  async function inspect() {
+  async function inspect(selected) {
     const request = ++loadId;
     const code = select.value;
     loadedCode = '';
@@ -203,7 +206,7 @@
       const sessionToken = window.gcheckUser?.token;
       const [editor,journal] = await Promise.all([
         openEditor(),
-        code ? window.hismarConstructor('builderInspect',{journal:code}) : null
+        selected?.code === code ? selected : code ? window.hismarConstructor('builderInspect',{journal:code}) : null
       ]);
       if (request!==loadId) return;
       editor.useMasterJournal(journal);
@@ -257,12 +260,19 @@
     activate.disabled=save.disabled=select.disabled=frame.inert=true;
     status.textContent='Проверяю соответствие колонок и подключаю рабочую форму…';
     try {
-      await window.hismarConstructor('builderActivate',{journal:code});
-      await inspect();
-      await window.refreshMasterCatalog?.();
-      status.textContent='Рабочая форма подключена. Ссылка в каталоге обновлена.';
+      const result=await window.hismarConstructor('builderActivate',{journal:code});
+      const refresh=Promise.resolve().then(()=>window.refreshMasterCatalog?.()).catch(()=>false);
+      await inspect(result.fields ? result : null);
+      if (loadedCode===code) status.textContent='Рабочая форма подключена. Обновляю каталог…';
+      const generation=loadId;
+      refresh.then(ok=>{
+        if (generation!==loadId || loadedCode!==code || status.textContent!=='Рабочая форма подключена. Обновляю каталог…') return;
+        status.textContent=ok===false || document.documentElement.dataset.journalCatalogSource==='master-cache'
+        ? 'Рабочая форма подключена. Обнови каталог после восстановления связи.'
+        : 'Рабочая форма подключена. Ссылка в каталоге обновлена.';
+      });
     }catch(error){status.textContent=error.message;}
-    finally{activate.disabled=save.disabled=select.disabled=frame.inert=false;}
+    finally{activate.disabled=select.disabled=frame.inert=false;save.disabled=!loadedCode;}
   });
   preview.addEventListener('click', async event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
@@ -286,7 +296,7 @@
   codeInput.addEventListener('input',updateCreateTitle);
   nameInput.addEventListener('input',updateCreateTitle);
   meta.addEventListener('submit',event=>{event.preventDefault();if(creating&&!save.disabled) createDocument();});
-  select.addEventListener('change',inspect);
+  select.addEventListener('change',()=>inspect());
   catalogueTab.addEventListener('click',()=>show(false));
   constructorTab.addEventListener('click',()=>show(true));
   if (location.hash==='#constructor' || new URLSearchParams(location.search).get('tab')==='constructor') show(true);

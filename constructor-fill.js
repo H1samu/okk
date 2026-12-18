@@ -5,16 +5,23 @@
   const fields = document.getElementById('generated-fields');
   const submit = document.getElementById('submit-pilot');
   const status = document.getElementById('status');
-  const photoResets = [];
+  const photoResets = new Map();
+  let cards = new Map();
   let renderedFormKey;
   let ready = false;
   let live = false;
   let saving = false;
   let attempt;
   let revision;
+  function sameSession() {
+    try {
+      const current = JSON.parse(localStorage.getItem('gcheck_auth'));
+      return current?.token === window.gcheckUser?.token && current?.exp > Date.now();
+    } catch { return false; }
+  }
   function canWrite() {
     const user = window.gcheckUser;
-    return Boolean(user?.token && (user.allowed === '*' || (Array.isArray(user.allowed)&&user.allowed.includes(code))));
+    return Boolean(user?.token && sameSession() && (user.allowed === '*' || (Array.isArray(user.allowed)&&user.allowed.includes(code))));
   }
   function updateAccess() {
     const allowed = canWrite();
@@ -74,7 +81,7 @@
       clearPreview();
       input.focus();
     });
-    photoResets.push(() => {
+    photoResets.set(field, () => {
       input.setCustomValidity('');
       clearPreview();
     });
@@ -131,34 +138,59 @@
   }
   form.addEventListener('reset', () => photoResets.forEach(reset => reset()));
 
+  function fieldKey(field) {
+    return [field.col,field.header,field.label,field.type,field.required === true,field.options || []];
+  }
   function renderFields(result) {
-    const key = JSON.stringify([result.live === true, result.fields.map(field => [
-      field.col, field.header, field.label, field.type, field.required === true, field.options || []
-    ])]);
+    const key = JSON.stringify([result.live === true, result.fields.map(fieldKey)]);
     if (key === renderedFormKey) return false;
-    photoResets.splice(0).forEach(reset => reset());
-    fields.replaceChildren(...result.fields.map(fieldControl));
+    // При изменении схемы оставляем ответы только у полностью совпадающих вопросов.
+    const next = new Map();
+    const nodes = result.fields.map(field => {
+      const id = JSON.stringify([result.live === true,fieldKey(field)]);
+      const card = cards.get(id) || {field,node:fieldControl(field)};
+      next.set(id,card);
+      return card.node;
+    });
+    for (const [id,card] of cards) {
+      if (!next.has(id)) {
+        photoResets.get(card.field)?.();
+        photoResets.delete(card.field);
+      }
+    }
+    cards = next;
+    fields.replaceChildren(...nodes);
     if (!renderedFormKey) performance.mark('hismar-form-fields-visible');
     renderedFormKey = key;
     return true;
   }
 
   document.addEventListener('gcheck:user', updateAccess);
+  window.addEventListener('storage', event => {
+    if ((event.key === 'gcheck_auth' || !event.key) && !sameSession()) {
+      ready = false;
+      updateAccess();
+      status.textContent = 'Вход изменился. Открой форму заново.';
+    }
+  });
 
   if (window.gcheckUser) {
     const sessionToken = window.gcheckUser.token;
     let checking = true;
-    const verifiedForm = window.hismarConstructor('builderForm',{journal:code});
-    window.hismarFormHandoff?.take(code, sessionToken).then(snapshot => {
+    const verifiedForm = window.initialForm || window.hismarConstructor('builderForm',{journal:code});
+    const handoff = window.hismarFormHandoff;
+    (handoff?.preview || handoff?.take)?.(code, sessionToken).then(snapshot => {
       if (!checking || !snapshot || !canWrite()) return;
       document.getElementById('journal-title').textContent = snapshot.title;
-      renderFields(snapshot);
+      try { renderFields(snapshot); } catch { return; }
+      submit.textContent = 'Сохранить запись';
+      document.getElementById('entry-destination-text').textContent = 'Рабочий журнал';
       status.textContent = 'Проверяю доступ и актуальность формы…';
       updateAccess();
     });
     verifiedForm.then(result=>{
       checking = false;
-      if (window.gcheckUser?.token !== sessionToken) throw new Error('Вход изменился. Открой форму заново.');
+      if (!sameSession() || window.gcheckUser?.token !== sessionToken) throw new Error('Вход изменился. Открой форму заново.');
       document.getElementById('journal-title').textContent = result.title;
       live = result.live === true;
       document.title = result.title + ' — Hismar Check';
@@ -177,6 +209,7 @@
       sheetLink.hidden = false;
       const hadPreview = Boolean(renderedFormKey);
       const changed = renderFields(result);
+      handoff?.remember?.(code,result,sessionToken);
       revision = result.revision;
       ready = true;
       status.textContent = hadPreview && changed ? 'Форма обновилась. Проверь поля перед сохранением.' : '';
@@ -184,9 +217,12 @@
       if (!submit.disabled) performance.mark('hismar-form-submit-ready');
     }).catch(error=>{
       checking = false;
+      handoff?.remember?.(code,null,sessionToken);
       ready = false;
       renderedFormKey = undefined;
-      photoResets.splice(0).forEach(reset => reset());
+      photoResets.forEach(reset => reset());
+      photoResets.clear();
+      cards.clear();
       fields.replaceChildren();
       updateAccess();
       status.textContent=error.message;

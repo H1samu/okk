@@ -4,8 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Заполнение журнала — Hismar Check</title>
-  <script src="auth-guard.js"></script>
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preload" href="constructor-fill.js" as="script">
+  <script src="auth-guard.js" data-form-profile></script>
   <script src="constructor-api.js"></script>
+  <script>
+    if (window.gcheckUser) {
+      const journal = new URLSearchParams(location.search).get('id') || '';
+      window.initialForm = window.hismarConstructor('builderForm',{journal,includeProfile:true});
+      window.initialForm.then(result=>window.gcheckFormProfile?.(result.profile),
+                              ()=>window.gcheckFormProfile?.());
+    }
+  </script>
   <link rel="stylesheet" href="constructor-form.css">
   <script src="constructor-questions.js"></script>
 </head>

@@ -77,6 +77,7 @@ textarea { min-height:84px; resize:vertical }
   border:1px solid var(--border); border-radius:var(--radius); background:var(--surface-soft);
 }
 .field .check { display:flex; gap:6px; align-items:center; min-height:44px; white-space:nowrap }
+.field > .auto-field { grid-column:2/-1; background:var(--surface) }
 .field .options { grid-column:2/-1; background:var(--surface) }
 .field.system-field { grid-template-columns:auto minmax(0,1fr); align-items:start; background:var(--accent-soft) }
 .system-field .field-label { display:grid; gap:4px }
@@ -109,6 +110,7 @@ td a.photo-link span { display:block; margin-top:3px }
 .auto-field legend { max-width:100%; overflow-wrap:anywhere }
 .auto-config { display:grid; grid-template-columns:minmax(0,200px) minmax(0,1fr); align-items:start; gap:12px }
 .option-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px }
+.override-toggle { display:flex; align-items:center; flex-direction:row-reverse; justify-content:flex-end; margin-bottom:6px }
 .auto-options p { margin:0; font-size:14px }
 #schedule form > .actions { justify-content:flex-start }
 .table-wrap { max-width:100%; max-height:65vh; overflow:auto; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface) }
@@ -142,12 +144,10 @@ main{padding:0 0 2px}
 </head>
 <body>
 <main>
-<p class="muted hint" id="editor-destination">Пробное заполнение показывает форму без записи в таблицу. Для сохранения ответов и фото открой сохранённую форму из «Мастер-таблицы».</p>
+<p class="muted hint" id="editor-destination">Настрой поля и общие значения автозаполнения. Для записи по расписанию примени настройки во вкладке «Автозаполнение».</p>
 <nav aria-label="Разделы">
 <button type="button" data-view="edit" aria-pressed="true">Настройка полей</button>
 <button type="button" data-view="schedule" aria-pressed="false">Автозаполнение</button>
-<button type="button" data-view="fill" aria-pressed="false">Пробное заполнение</button>
-<button type="button" data-view="table" aria-pressed="false">Таблица записей</button>
 </nav>
 <section id="edit">
 <form id="settings">
@@ -161,7 +161,7 @@ main{padding:0 0 2px}
 </section>
 <section id="schedule" hidden>
 <h2>Автозаполнение</h2>
-<p class="muted">По расписанию создаётся одна строка. Для каждого поля можно задать конкретное значение или набор вариантов. Поля без значения, включая фото, остаются пустыми.</p>
+<p class="muted">По умолчанию каждый запуск использует значения из «Настройки полей». При необходимости переопредели отдельные поля конкретного запуска.</p>
 <form id="schedule-form">
 <div class="config schedule-grid">
 <label>Периодичность
@@ -195,12 +195,7 @@ main{padding:0 0 2px}
 <div>
 <h2>Значения для автоматической строки</h2>
 <div id="schedule-data-controls" class="config schedule-grid" hidden>
-<label>Наборы данных<select id="schedule-data-mode">
-<option value="shared">Общие для всех запусков</option>
-<option value="per-time">Отдельно для каждого времени</option>
-</select></label>
-<label id="schedule-data-time-label" hidden>Запуск (МСК)<select id="schedule-data-time"></select></label>
-<small id="schedule-data-help" class="muted" hidden>Пробная запись использует данные выбранного запуска.</small>
+<label id="schedule-data-time-label">Запуск (МСК)<select id="schedule-data-time"></select></label>
 </div>
 <div id="auto-values"></div>
 </div>
@@ -214,24 +209,6 @@ main{padding:0 0 2px}
 <p><a id="schedule-test-link" target="_blank" rel="noopener" hidden>Открыть тестовую таблицу</a></p>
 <p class="muted" id="schedule-description">В черновике можно только проверить настройки. Для серверного запуска сначала сохрани журнал.</p>
 </section>
-<section id="fill" class="journal-entry entry-preview" hidden>
-<div class="entry-shell">
-<img class="entry-banner" src="constructor-logo.png" alt="ITLE Kitchen · Halal 360°" width="851" height="279">
-<h2 class="entry-title" id="fill-title"></h2>
-<form id="entry">
-<div id="entry-fields" class="entry-fields"></div>
-<div class="entry-actions"><button type="submit" class="entry-submit">Сохранить запись</button></div>
-</form>
-</div>
-</section>
-<section id="table" hidden>
-<h2 id="table-title"></h2>
-<p class="muted">Предпросмотр листа «Записи» в Google Таблицах.</p>
-<div class="table-wrap" role="region" aria-label="Таблица записей с прокруткой" tabindex="0">
-<table aria-label="Записи журнала"><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
-</div>
-<p class="muted hint" id="empty">Здесь появятся строки после пробного сохранения.</p>
-</section>
 <p id="status" class="status" role="status"></p>
 </main>
 <script>
@@ -239,7 +216,6 @@ const fieldTypes = {text:'Текст', long:'Длинный текст', number:
 const timestampField = {id:-1, title:'Дата и время', type:'timestamp', system:true, options:[]};
 const automaticEmployee = 'Автозаполнение';
 const employeeField = {id:-2, title:'Сотрудник', type:'employee', system:true, autoValue:automaticEmployee, options:[]};
-const demoEmployee = window.gcheckUser?.name || 'Пробный сотрудник';
 const fields = [
   timestampField,
   employeeField,
@@ -251,7 +227,6 @@ const demoFields = fields.map(field=>({...field,options:[...(field.options??[])]
 let targetHeaders = null;
 let targetLive = false;
 const records = [];
-const photoURLs = new WeakMap();
 const weekdayNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 const moscowClock = new Intl.DateTimeFormat('sv-SE', {
   timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
@@ -262,6 +237,7 @@ const wallTimeLabel = new Intl.DateTimeFormat('ru-RU', {
 });
 let schedule = null;
 const dailyValues = [];
+const singleValues = new Map();
 let editingRun = 0;
 let serverScheduleCode = '';
 let serverScheduleInfo = null;
@@ -271,7 +247,6 @@ let pendingRuns = [];
 let nextSlot = null;
 const dailyTimes = ['09:00', '20:00'];
 let nextField = 4;
-let draftValues = {};
 let view = 'edit';
 const byId = (id) => document.getElementById(id);
 const activeFields = () => fields.filter(field => !field.archived);
@@ -396,10 +371,12 @@ function listOptions(field) {
         field.options[index] = input.value;
         validate();
       });
+      input.addEventListener("change",()=>refreshFieldDefault(field,block));
       inputs.push(input);
       const remove = button('Убрать', () => {
         field.options.splice(index, 1);
         render(Math.min(index, field.options.length - 1));
+        refreshFieldDefault(field,block);
       }, 'Убрать вариант ' + (index + 1));
       remove.disabled = field.options.length === 1;
       row.append(labeled('Вариант ' + (index + 1), input), remove);
@@ -408,6 +385,7 @@ function listOptions(field) {
     rows.append(button('Добавить вариант', () => {
       field.options.push('');
       render(field.options.length - 1);
+      refreshFieldDefault(field,block);
     }));
     validate();
     inputs[focusIndex]?.focus();
@@ -429,7 +407,7 @@ function renderSystemField(field, row) {
   note.className = 'muted';
   note.textContent = field.type === 'timestamp'
     ? 'Заполняется автоматически при сохранении.'
-    : 'В ручной форме подставляется текущий сотрудник. Значение для записей по расписанию задаётся во вкладке «Автозаполнение».';
+    : 'В ручной форме подставляется текущий сотрудник.';
   label.append(note);
 }
 
@@ -472,6 +450,7 @@ function renderFields(focusId, gripFocusId) {
       row.append(grip);
       renderSystemField(field, row);
       renderBinding(field,row);
+      if (field.type === "employee") row.append(autoField(field,field,true));
       container.append(row);
       if (gripFocusId === field.id) grip.focus();
       return;
@@ -491,7 +470,6 @@ function renderFields(focusId, gripFocusId) {
       delete field.autoValue;
       delete field.autoOptions;
       delete field.autoMode;
-      delete draftValues[field.id];
       renderFields();
     });
     const required = document.createElement('input');
@@ -511,6 +489,7 @@ function renderFields(focusId, gripFocusId) {
     row.append(grip, labeled('Название поля', name), labeled('Тип поля', type), requiredLabel, actions);
     renderBinding(field,row);
     if (field.type === 'select') row.append(listOptions(field));
+    if (field.type !== 'photo') row.append(autoField(field,field,true));
     container.append(row);
     if (focusId === field.id) name.focus();
     if (gripFocusId === field.id) grip.focus();
@@ -531,142 +510,9 @@ function valueControl(field) {
   return control;
 }
 
-function photoPreview(file) {
-  let url = photoURLs.get(file);
-  if (!url) {
-    url = URL.createObjectURL(file);
-    photoURLs.set(file, url);
-  }
-  const image = document.createElement('img');
-  image.className = 'photo';
-  image.src = url;
-  image.alt = file.name;
-  return image;
-}
-
-function photoField(field, values) {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = 'image/*';
-  const preview = document.createElement('div');
-  const remove = button('Убрать фото', () => {
-    delete values[field.id];
-    input.value = '';
-    input.setCustomValidity('');
-    refresh();
-    input.focus();
-  });
-  const refresh = () => {
-    const file = values[field.id];
-    input.required = field.required && !file;
-    preview.replaceChildren();
-    if (file) preview.append(photoPreview(file));
-    remove.hidden = !file;
-  };
-  input.addEventListener('change', () => {
-    const file = input.files[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      input.value = '';
-      input.setCustomValidity('Выберите файл изображения');
-      input.reportValidity();
-      return;
-    }
-    input.setCustomValidity('');
-    values[field.id] = file;
-    refresh();
-  });
-  const details = document.createElement('div');
-  details.className = 'photo-field';
-  details.append(preview, remove);
-  refresh();
-  return window.hismarFormQuestions.control(field.title, field.required, input, details);
-}
-
-function readOnlyText(value) {
-  const control = document.createElement('input');
-  control.type = 'text';
-  control.value = value;
-  control.readOnly = true;
-  return control;
-}
-
-function renderForm() {
-  const container = byId('entry-fields');
-  byId('fill-title').textContent = byId('journal-name').value.trim();
-  container.replaceChildren();
-  for (const field of activeFields()) {
-    if (field.type === 'timestamp') {
-      container.append(window.hismarFormQuestions.control(field.title, false, readOnlyText('Заполняется при сохранении')));
-      continue;
-    }
-    if (field.type === 'employee') {
-      container.append(window.hismarFormQuestions.control(field.title, false, readOnlyText(demoEmployee)));
-      continue;
-    }
-    if (field.type === 'photo') {
-      container.append(photoField(field, draftValues));
-      continue;
-    }
-    const required = field.required;
-    if (field.type === 'select') {
-      const options = optionsFor(field);
-      const selected = draftValues[field.id];
-      if (!options.includes(selected)) delete draftValues[field.id];
-      container.append(window.hismarFormQuestions.radios({
-        label:field.title, required, name:'field-' + field.id, options, selected,
-        onChange:value => { draftValues[field.id] = value; }
-      }));
-      continue;
-    }
-    const control = valueControl(field);
-    control.required = required;
-    control.value = draftValues[field.id] ?? '';
-    draftValues[field.id] = control.value;
-    control.addEventListener('input', () => { draftValues[field.id] = control.value; });
-    container.append(window.hismarFormQuestions.control(field.title, required, control));
-  }
-}
-
-function renderTable() {
-  const columns = fields.filter(field => !field.archived || records.some(record => field.id in record.values));
-  byId('table-title').textContent = byId('journal-name').value.trim();
-  const head = byId('table-head');
-  const body = byId('table-body');
-  head.replaceChildren();
-  body.replaceChildren();
-  const headers = head.insertRow();
-  for (const field of columns) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = field.title;
-    headers.append(cell);
-  }
-  for (const record of records) {
-    const row = body.insertRow();
-    for (const field of columns) {
-      const cell = row.insertCell();
-      const value = field.type === 'timestamp' ? record.time
-        : field.type === 'employee' ? record.employee
-        : record.values[field.id] ?? '';
-      if (value instanceof File) {
-        const image = photoPreview(value);
-        image.alt = '';
-        const link = document.createElement('a');
-        link.className = 'photo-link';
-        link.href = image.src;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        const filename = document.createElement('span');
-        filename.textContent = value.name;
-        link.append(image, filename);
-        cell.append(link);
-      } else {
-        cell.textContent = value;
-      }
-    }
-  }
-  byId('empty').hidden = records.length > 0;
+function refreshFieldDefault(field,block) {
+  const editor=block.parentElement?.querySelector('.auto-field');
+  if(editor) editor.replaceWith(autoField(field,field,true));
 }
 
 function show(next, status = '') {
@@ -684,9 +530,7 @@ function show(next, status = '') {
     item.setAttribute('aria-pressed', String(item.dataset.view === view));
     byId(item.dataset.view).hidden = item.dataset.view !== view;
   }
-  if (view === 'fill') renderForm();
   if (view === 'schedule') renderSchedule();
-  if (view === 'table') renderTable();
   byId('status').textContent = status;
 }
 
@@ -767,11 +611,11 @@ function renderDailyTimes(focusIndex) {
   inputs[focusIndex]?.focus();
 }
 
-function autoField(field, settings = field) {
+function autoField(field, settings = field, isDefault = false) {
   const block = document.createElement('fieldset');
   block.className = 'auto-field';
   const legend = document.createElement('legend');
-  legend.textContent = field.title;
+  legend.textContent = isDefault ? "Значение по умолчанию для автозаполнения" : field.title;
   block.append(legend);
   if (field.type === 'timestamp' || field.type === 'photo') {
     const note = document.createElement('span');
@@ -853,40 +697,64 @@ function autoField(field, settings = field) {
   return block;
 }
 
-function usesSeparateScheduleData() {
-  return byId('frequency').value === 'multiple' && byId('schedule-data-mode').value === 'per-time';
+const isAutoField = field => field.type !== 'timestamp' && field.type !== 'photo';
+const overrideKey = field => field.id + ':' + field.type;
+function copySettings(field) {
+  return {autoMode:field.autoMode ?? 'fixed',autoValue:field.autoValue ?? '',autoOptions:[...(field.autoOptions ?? [''])]};
 }
-
+function runOverrides(index) {
+  return index === -1 ? singleValues : (dailyValues[index] ??= new Map());
+}
 function runFieldSettings(index, field) {
-  dailyValues[index] ??= new Map();
-  const values = dailyValues[index];
-  const key = field.id + ':' + field.type;
-  if (!values.has(key)) {
-    values.set(key, {autoMode:field.autoMode, autoValue:field.autoValue, autoOptions:[...(field.autoOptions ?? [''])]});
-  }
-  return values.get(key);
+  return runOverrides(index).get(overrideKey(field)) ?? field;
 }
+function currentRunIndex() { return byId('frequency').value === 'multiple' ? editingRun : -1; }
 
 function renderScheduleDataControls() {
   const multiple = byId('frequency').value === 'multiple';
-  const separate = usesSeparateScheduleData();
   byId('schedule-data-controls').hidden = !multiple;
-  byId('schedule-data-mode').disabled = !multiple;
-  byId('schedule-data-time-label').hidden = !separate;
-  byId('schedule-data-help').hidden = !separate;
   const select = byId('schedule-data-time');
-  select.disabled = !separate;
-  if (separate) {
+  select.disabled = !multiple;
+  if (multiple) {
     select.replaceChildren(...dailyTimes.map((time, index) => new Option(time || 'Запуск ' + (index + 1), index)));
     select.value = String(editingRun);
   }
 }
-
 function renderScheduleValues() {
   renderScheduleDataControls();
-  const separate = usesSeparateScheduleData();
-  byId('auto-values').replaceChildren(...activeFields().map(field =>
-    autoField(field, separate ? runFieldSettings(editingRun, field) : field)));
+  const index = currentRunIndex();
+  const container = byId('auto-values');
+  container.replaceChildren();
+  if (byId('frequency').value === 'off') return;
+  for (const field of activeFields().filter(isAutoField)) {
+    const key = overrideKey(field), overrides = runOverrides(index);
+    const block = document.createElement('fieldset');
+    block.className = 'auto-field';
+    const legend = document.createElement('legend');
+    legend.textContent = field.title;
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = overrides.has(key);
+    const label = labeled('Использовать своё значение для этого запуска',toggle);
+    label.className = 'override-toggle';
+    block.append(legend,label);
+    if(toggle.checked) {
+      const editor = autoField(field,overrides.get(key));
+      editor.querySelector('legend')?.remove();
+      editor.style.border='0'; editor.style.padding='12px 0 0';
+      block.append(editor);
+    } else {
+      const summary = document.createElement('p');
+      summary.className = 'muted';
+      summary.textContent = 'По умолчанию: ' + (autoCandidates(field,field).join(' / ') || 'пусто');
+      block.append(summary);
+    }
+    toggle.addEventListener('change',()=>{
+      if(toggle.checked) overrides.set(key,copySettings(field)); else overrides.delete(key);
+      renderScheduleValues();
+    });
+    container.append(block);
+  }
 }
 
 function renderSchedule() {
@@ -903,14 +771,14 @@ function renderSchedule() {
   byId('weekdays').disabled = frequency !== 'weekly';
   byId('month-day-group').hidden = frequency !== 'monthly';
   byId('month-day').disabled = frequency !== 'monthly';
-  byId('test-schedule').disabled = !enabled || scheduleBusy;
+  byId('test-schedule').disabled = !enabled || scheduleBusy || !serverScheduleCode;
   renderScheduleControls();
   renderScheduleValues();
 }
 
-function autoCandidates(field) {
+function autoCandidates(field, definition = field) {
   const values = field.autoMode === 'pool' ? field.autoOptions ?? [] : [field.autoValue];
-  return values.filter(value => value?.trim());
+  return values.filter(value => value?.trim() && (definition.type !== "select" || optionsFor(definition).includes(value)));
 }
 
 function readScheduleDataset(settingsFor) {
@@ -920,7 +788,7 @@ function readScheduleDataset(settingsFor) {
     employees:activeFields().includes(employeeField) ? autoCandidates(employee) : [],
     fields:Object.fromEntries(activeFields().filter(field => !field.system && field.type !== 'photo').map(field => {
       const settings = settingsFor(field);
-      return [field.id, {type:field.type, mode:settings.autoMode ?? 'fixed', candidates:autoCandidates(settings)}];
+      return [field.id, {type:field.type, mode:settings.autoMode ?? 'fixed', candidates:autoCandidates(settings,field)}];
     }))
   };
 }
@@ -938,18 +806,16 @@ function readSchedule() {
     byId('schedule-status').textContent = 'Для каждого запуска укажи своё время.';
     return null;
   }
-  const separate = usesSeparateScheduleData();
-  const entries = times.map((time, index) => ({
-    time:timeOffset(time),
-    ...(separate ? readScheduleDataset(field => runFieldSettings(index, field)) : {})
-  })).sort((a, b) => a.time - b.time);
+  const multiple = frequency === 'multiple';
+  const entries = times.map((time,index) => ({
+    time:timeOffset(time), ...readScheduleDataset(field=>runFieldSettings(multiple ? index : -1,field)),
+    overrideIds:activeFields().filter(field=>runOverrides(multiple ? index : -1).has(overrideKey(field))).map(field=>field.id)
+  })).sort((a,b)=>a.time-b.time);
   return {
-    frequency,
-    times:entries.map(entry => entry.time),
-    spreadSeconds: Number(byId('time-spread').value) * 60,
-    weekdays: checkedDays,
+    frequency, times:entries.map(entry=>entry.time),
+    spreadSeconds:Number(byId('time-spread').value)*60, weekdays:checkedDays,
     monthDay:Number(byId('month-day').value),
-    ...(separate ? {perTime:entries} : readScheduleDataset(field => field))
+    ...(multiple ? {perTime:entries} : entries[0])
   };
 }
 
@@ -982,36 +848,58 @@ function renderScheduleControls() {
   byId('schedule-apply').textContent = serverScheduleCode ? 'Применить расписание' : 'Применить в черновике';
   byId('schedule-refresh').hidden = !serverScheduleCode;
   byId('schedule-refresh').disabled = scheduleBusy;
-  byId('test-schedule').disabled = scheduleBusy || byId('frequency').value === 'off';
+  byId('test-schedule').disabled = scheduleBusy || !serverScheduleCode || byId('frequency').value === 'off';
   byId('schedule-description').textContent = serverScheduleCode
     ? 'Расписание выполняется на сервере даже при закрытой странице. Пробная запись попадает только в тестовую таблицу. Ручные и автоматические строки сохраняются независимо.'
-    : 'В черновике расписание действует только при открытой странице. Сохрани журнал, чтобы включить серверное расписание.';
+    : 'Сохрани журнал, чтобы применить расписание на сервере и сделать пробную запись в тестовую таблицу.';
 }
 
-function schedulePayload(config) {
-  if (!config) return null;
-  function payloadDataset(dataset) {
+function payloadDataset(dataset,fields) {
     return {
       employeeMode:dataset.employeeMode, employees:dataset.employees,
       fields:activeFields().filter(field => !field.system && field.type !== 'photo').map(field => {
-        const header=targetHeaders?.[field.column];
+        const header=fields.find(item=>item.id===field.id)?.header;
         if (!header) throw new Error('Сначала сохрани настройки полей журнала.');
         const item=dataset.fields[field.id];
         return {header,type:item.type,mode:item.mode,candidates:item.candidates};
-      })
+      }),
+      ...(dataset.overrideIds ? {overrideKeys:activeFields().filter(field=>dataset.overrideIds.includes(field.id)).map(field=>field.type==='employee'?'@employee':fields.find(item=>item.id===field.id)?.header).filter(Boolean)} : {})
     };
-  }
+}
+function fieldHeaders(schema) {
+  return activeFields().map((field,index)=>({id:field.id,header:schema[index]?.header ?? schema[index]?.label}));
+}
+function getDefaults(schema) {
+  return payloadDataset(readScheduleDataset(field=>field),fieldHeaders(schema));
+}
+function schedulePayload(config) {
+  if (!config) return null;
+  const headers=fieldHeaders(getMasterFields());
   return {
     frequency:config.frequency, times:config.times, spreadSeconds:config.spreadSeconds,
     weekdays:config.weekdays, monthDay:config.monthDay,
     ...(config.perTime
-      ? {perTime:config.perTime.map(dataset => ({time:dataset.time,...payloadDataset(dataset)}))}
-      : payloadDataset(config))
+      ? {perTime:config.perTime.map(dataset => ({time:dataset.time,...payloadDataset(dataset,headers)}))}
+      : payloadDataset(config,headers))
   };
 }
 
-function restoreServerSchedule(config) {
-  if (!config) return;
+function restoreServerSchedule(config,defaults) {
+  const restore=(settings,mode,candidates)=>{
+    settings.autoMode=mode||'fixed';
+    settings.autoValue=candidates?.[0]??'';
+    settings.autoOptions=candidates?.length?[...candidates]:[''];
+  };
+  function item(dataset,field) {
+    if(field.type==='employee') return {mode:dataset.employeeMode,candidates:dataset.employees};
+    return dataset.fields?.find(item=>item.header===targetHeaders?.[field.column]&&item.type===field.type);
+  }
+  const base = defaults ?? config?.perTime?.[0] ?? config;
+  if(base) for(const field of activeFields().filter(isAutoField)) {
+    const stored=item(base,field);
+    if(stored) restore(field,stored.mode,stored.candidates);
+  }
+  if(!config) return;
   const clock = offset => String(Math.floor(offset/3600000)).padStart(2,'0')+':'+String(Math.floor(offset/60000)%60).padStart(2,'0');
   byId('frequency').value=config.frequency;
   byId('time-spread').value=config.spreadSeconds/60;
@@ -1021,28 +909,22 @@ function restoreServerSchedule(config) {
     if(config.frequency==='multiple') dailyTimes.splice(0,dailyTimes.length,...config.times.map(clock));
   }
   for(const input of byId('weekdays').querySelectorAll('input')) input.checked=(config.weekdays||[]).includes(Number(input.value));
-  const restore=(field,mode,candidates)=>{
-    field.autoMode=mode||'fixed';
-    field.autoValue=candidates?.[0]??'';
-    field.autoOptions=candidates?.length?[...candidates]:[''];
-  };
-  function restoreDataset(dataset, settingsFor) {
-    restore(settingsFor(employeeField),dataset.employeeMode,dataset.employees);
-    for (const field of activeFields()) {
-      if (field.system || field.type === 'photo') continue;
-      const stored=dataset.fields?.find(item=>item.header===targetHeaders?.[field.column]&&item.type===field.type);
-      if (stored) restore(settingsFor(field),stored.mode,stored.candidates);
+  const datasets=config.perTime ?? [config];
+  datasets.forEach((dataset,index)=>{
+    for(const field of activeFields().filter(isAutoField)) {
+      const stored=item(dataset,field);
+      if(!stored) continue;
+      const key=field.type==='employee'?'@employee':targetHeaders?.[field.column];
+      const legacyBase=item(config.perTime?.[0]??config,field);
+      const same=(stored.mode??'fixed')===(legacyBase?.mode??'fixed') && JSON.stringify(stored.candidates??[])===JSON.stringify(legacyBase?.candidates??[]);
+      const overridden=Array.isArray(dataset.overrideKeys)?dataset.overrideKeys.includes(key):!same;
+      if(overridden) {
+        const settings=copySettings(field);
+        restore(settings,stored.mode,stored.candidates);
+        runOverrides(config.frequency==='multiple'?index:-1).set(overrideKey(field),settings);
+      }
     }
-  }
-  if (config.frequency === 'multiple' && config.perTime) {
-    byId('schedule-data-mode').value = 'per-time';
-    dailyTimes.forEach((time,index) => {
-      const dataset=config.perTime.find(entry=>entry.time===timeOffset(time));
-      if (dataset) restoreDataset(dataset,field=>runFieldSettings(index,field));
-    });
-  } else {
-    restoreDataset(config,field=>field);
-  }
+  });
   renderDailyTimes();
 }
 
@@ -1077,7 +959,6 @@ function runSchedule() {
     added++;
     queueNextRun();
   }
-  if (view === 'table') renderTable();
   byId('status').textContent = 'Добавлено строк по расписанию — ' + added + '.';
   updateScheduleStatus();
 }
@@ -1096,7 +977,6 @@ byId('add-daily-time').addEventListener('click', () => {
   renderDailyTimes(dailyTimes.length - 1);
 });
 byId('frequency').addEventListener('change', renderSchedule);
-byId('schedule-data-mode').addEventListener('change', renderScheduleValues);
 byId('schedule-data-time').addEventListener('change', event => {
   editingRun = Number(event.target.value);
   renderScheduleValues();
@@ -1126,7 +1006,7 @@ byId('test-schedule').addEventListener('click', async () => {
   if (serverScheduleCode) { await scheduleRequest('builderScheduleTest',config); return; }
   const dataset = scheduleDataset(config, config.perTime ? timeOffset(dailyTimes[editingRun]) : undefined);
   addRecord(chooseAutoValues(dataset), wallTimeLabel.format(moscowWallTime()), pickValue(dataset.employees));
-  show('table', 'Добавлена пробная строка.');
+  byId('schedule-status').textContent='Пробная строка рассчитана в черновике. Данные не записаны.';
 });
 async function scheduleRequest(action,config) {
   if (!serverScheduleCode || scheduleBusy) return;
@@ -1140,6 +1020,7 @@ async function scheduleRequest(action,config) {
   try {
     const params={journal:code};
     if(action!=='builderScheduleStatus')params.config=schedulePayload(config);
+    if(action==='builderScheduleSave')params.defaults=getDefaults(getMasterFields());
     if(action==='builderScheduleTest'){
       if (config.perTime) params.testTime = timeOffset(dailyTimes[editingRun]);
       const key=JSON.stringify(params);
@@ -1168,24 +1049,14 @@ setInterval(runSchedule, 1000);
 for (const item of document.querySelectorAll('[data-view]')) {
   item.addEventListener('click', () => show(item.dataset.view));
 }
-byId('settings').addEventListener('submit', event => { event.preventDefault(); show('fill'); });
+byId('settings').addEventListener('submit', event => { event.preventDefault(); });
 byId('add-field').addEventListener('click', () => {
   const id = nextField++;
   fields.push({id, title:'', type:'text', required:false, options:[], column:targetHeaders?'new-column':undefined});
   renderFields(id);
 });
-byId('entry').addEventListener('submit', event => {
-  event.preventDefault();
-  const values = Object.fromEntries(activeFields()
-    .filter(field => !field.system)
-    .map(field => [field.id, draftValues[field.id] ?? '']));
-  addRecord(values, wallTimeLabel.format(moscowWallTime()), demoEmployee);
-  draftValues = {};
-  show('table', 'Запись сохранена.');
-});
 function useMasterJournal(journal) {
   records.length = 0;
-  draftValues = {};
   schedule = null;
   serverScheduleCode=journal?.fields?.length && journal?.code ? journal.code : '';
   serverScheduleInfo=journal?.schedule??null;
@@ -1196,6 +1067,7 @@ function useMasterJournal(journal) {
   pendingRuns = [];
   dailyTimes.splice(0,dailyTimes.length,'09:00','20:00');
   dailyValues.length = 0;
+  singleValues.clear();
   editingRun = 0;
   byId('schedule-form').reset();
   renderDailyTimes();
@@ -1237,7 +1109,7 @@ function useMasterJournal(journal) {
       : {...field,options:[...field.options]};
   });
   fields.splice(0,fields.length,...nextFields);
-  restoreServerSchedule(serverScheduleInfo?.config);
+  restoreServerSchedule(serverScheduleInfo?.config,journal?.defaults);
   renderFields();
   show('edit');
 }
@@ -1254,8 +1126,6 @@ function startNewDocument(title) {
 }
 function setCreationTitle(title) {
   byId('journal-name').value=title;
-  if(view==='fill') byId('fill-title').textContent=title;
-  if(view==='table') byId('table-title').textContent=title;
 }
 function getNewFields() {
   const columns=new Set();
@@ -1304,7 +1174,7 @@ function applySavedFields(result) {
   updateScheduleStatus();
 }
 
-window.hismarDraftEditor = {useMasterJournal,getMasterFields,applySavedFields,startNewDocument,setCreationTitle,getNewFields};
+window.hismarDraftEditor = {useMasterJournal,getMasterFields,applySavedFields,startNewDocument,setCreationTitle,getNewFields,getDefaults};
 if (window.gcheckUser && window.gcheckUser.type?.trim().toLowerCase()==='администратор') renderFields();
 </script>
 </body>

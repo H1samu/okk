@@ -152,7 +152,7 @@
     try {
       const editor = await openEditor();
       const fields = editor.getNewFields();
-      const params = {production:true,journal:codeInput.value.trim(),prefix:typeSelect.value,title:nameInput.value.trim(),tags:tagsInput.value.split(',').map(tag=>tag.trim()).filter(Boolean),fields};
+      const params = {production:true,journal:codeInput.value.trim(),prefix:typeSelect.value,title:nameInput.value.trim(),tags:tagsInput.value.split(',').map(tag=>tag.trim()).filter(Boolean),fields,defaults:editor.getDefaults(fields)};
       const key = JSON.stringify(params);
       if(createAttempt?.key!==key) createAttempt={key,id:crypto.randomUUID()};
       save.disabled = cancelNew.disabled = frame.inert = true;
@@ -230,9 +230,11 @@
     if (save.disabled) return;
     if (creating) { await createDocument(); return; }
     if (select.value!==loadedCode) return;
-    let fields;
+    let fields,defaults;
     try {
-      fields = (await openEditor()).getMasterFields();
+      const editor=await openEditor();
+      fields = editor.getMasterFields();
+      defaults = editor.getDefaults(fields);
     } catch(error) {
       status.textContent = error.message;
       return;
@@ -241,7 +243,7 @@
     status.textContent = 'Сохраняю настройки…';
     try {
       const sessionToken = window.gcheckUser?.token;
-      const result = await window.hismarConstructor('builderSave',{journal:loadedCode,fields});
+      const result = await window.hismarConstructor('builderSave',{journal:loadedCode,fields,defaults});
       (await openEditor()).applySavedFields?.({...result,code:loadedCode});
       setPreview(loadedCode, result.live,result,sessionToken);
       status.textContent = result.live

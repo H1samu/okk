@@ -496,10 +496,10 @@ function renderFields(focusId, gripFocusId) {
   });
 }
 
-function valueControl(field) {
+function valueControl(field, emptyLabel = 'Случайный вариант из списка') {
   if (field.type === 'select') {
     const control = document.createElement('select');
-    control.add(new Option('Выберите вариант', ''));
+    control.add(new Option(emptyLabel, ''));
     for (const option of optionsFor(field)) control.add(new Option(option, option));
     return control;
   }
@@ -663,7 +663,7 @@ function autoField(field, settings = field, isDefault = false) {
   const config = document.createElement('div');
   config.className = 'auto-config';
   const mode = document.createElement('select');
-  mode.add(new Option('Конкретное значение', 'fixed'));
+  mode.add(new Option(field.type === 'select' ? 'Значение / весь список' : 'Конкретное значение', 'fixed'));
   mode.add(new Option('Из набора значений', 'pool'));
   mode.value = settings.autoMode ?? 'fixed';
   const controls = document.createElement('div');
@@ -676,12 +676,12 @@ function autoField(field, settings = field, isDefault = false) {
     options.className = 'auto-options';
     const note = document.createElement('p');
     note.className = 'muted';
-    note.textContent = 'Один вариант используется всегда. Из нескольких при каждом запуске выбирается случайный.';
+    note.textContent = 'Один вариант используется всегда. Из нескольких при каждом запуске выбирается случайный.' + (field.type === 'select' ? ' Если ни один вариант не задан, выбирается из всего списка.' : '');
     options.append(note);
     settings.autoOptions.forEach((value, index) => {
       const row = document.createElement('div');
       row.className = 'option-row';
-      const control = valueControl(field);
+      const control = valueControl(field, 'Выберите вариант');
       control.value = value;
       if (control.selectedIndex === -1) control.value = '';
       settings.autoOptions[index] = control.value;
@@ -775,7 +775,7 @@ function renderScheduleValues() {
       const bounds=field.type==='range'?field.autoOptions:null;
       summary.textContent='По умолчанию: '+(bounds?.[0]?.trim()&&bounds?.[1]?.trim()
         ? bounds[0]+' … '+bounds[1]+' ('+(bounds[2]??'1')+' знака после запятой)'
-        : field.type==='range'?'пусто':autoCandidates(field,field).join(' / ')||'пусто');
+        : field.type==='range'?'пусто':autoCandidates(field,field).join(' / ')||(field.type==='select'?'случайный вариант из списка':'пусто'));
       block.append(summary);
     }
     toggle.addEventListener('change',()=>{
@@ -881,10 +881,13 @@ function chooseAutoValues(config) {
   const entries = [];
   for (const field of activeFields()) {
     const saved = config.fields[field.id];
-    if (!saved || saved.type !== field.type) continue;
     const allowed = field.type === 'select' ? optionsFor(field) : null;
+    if (!saved || saved.type !== field.type) {
+      if (allowed?.length) entries.push([field.id, pickValue(allowed)]);
+      continue;
+    }
     const candidates = allowed
-      ? saved.candidates.filter(value => allowed.includes(value))
+      ? (saved.candidates.length ? saved.candidates.filter(value => allowed.includes(value)) : allowed)
       : saved.candidates;
     if (candidates.length === 0) continue;
     entries.push([field.id, field.type==='range' ? pickRange(candidates) : pickValue(candidates)]);

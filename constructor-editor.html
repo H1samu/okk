@@ -212,7 +212,7 @@ main{padding:0 0 2px}
 <p id="status" class="status" role="status"></p>
 </main>
 <script>
-const fieldTypes = {text:'Текст', long:'Длинный текст', number:'Число', select:'Список', date:'Дата', photo:'Фото'};
+const fieldTypes = {text:'Текст', long:'Длинный текст', number:'Число', range:'Диапазон', select:'Список', date:'Дата', photo:'Фото'};
 const timestampField = {id:-1, title:'Дата и время', type:'timestamp', system:true, options:[]};
 const automaticEmployee = 'Автозаполнение';
 const employeeField = {id:-2, title:'Сотрудник', type:'employee', system:true, autoValue:automaticEmployee, options:[]};
@@ -627,6 +627,32 @@ function autoField(field, settings = field, isDefault = false) {
     return block;
   }
 
+  if (field.type === 'range') {
+    settings.autoMode = 'range';
+    settings.autoOptions = [settings.autoOptions?.[0] ?? '',settings.autoOptions?.[1] ?? '',settings.autoOptions?.[2] ?? '1'];
+    const config = document.createElement('div');
+    config.className = 'config';
+    for (const [index,title] of ['Минимум (от)','Максимум (до)'].entries()) {
+      const control = document.createElement('input');
+      control.type='text';
+      control.inputMode='decimal';
+      control.placeholder=index===0?'-5':'5';
+      control.value=settings.autoOptions[index];
+      control.addEventListener('input',()=>{settings.autoOptions[index]=control.value;});
+      config.append(labeled(title,control));
+    }
+    const precision = document.createElement('select');
+    for(let i=0;i<=3;i++) precision.add(new Option(String(i),String(i)));
+    precision.value=settings.autoOptions[2];
+    precision.addEventListener('change',()=>{settings.autoOptions[2]=precision.value;});
+    config.append(labeled('Знаков после запятой',precision));
+    const note=document.createElement('p');
+    note.className='muted hint';
+    note.textContent='При каждом автоматическом запуске выбирается число в заданном интервале (включая границы). Оставь обе границы пустыми, чтобы не заполнять поле.';
+    block.append(config,note);
+    return block;
+  }
+
   if (field.type === 'employee') {
     const note = document.createElement('p');
     note.className = 'muted';
@@ -746,7 +772,10 @@ function renderScheduleValues() {
     } else {
       const summary = document.createElement('p');
       summary.className = 'muted';
-      summary.textContent = 'По умолчанию: ' + (autoCandidates(field,field).join(' / ') || 'пусто');
+      const bounds=field.type==='range'?field.autoOptions:null;
+      summary.textContent='По умолчанию: '+(bounds?.[0]?.trim()&&bounds?.[1]?.trim()
+        ? bounds[0]+' … '+bounds[1]+' ('+(bounds[2]??'1')+' знака после запятой)'
+        : field.type==='range'?'пусто':autoCandidates(field,field).join(' / ')||'пусто');
       block.append(summary);
     }
     toggle.addEventListener('change',()=>{
@@ -776,7 +805,27 @@ function renderSchedule() {
   renderScheduleValues();
 }
 
+function rangeCandidates(settings,definition) {
+  const values=settings.autoOptions??[];
+  const low=String(values[0]??'').trim().replace(',','.');
+  const high=String(values[1]??'').trim().replace(',','.');
+  if(!low&&!high) return [];
+  const precision=Number(values[2]??'1');
+  const error=()=>new Error('Проверь диапазон «'+definition.title+'»: укажи обе границы, минимум не больше максимума и подходящее число знаков после запятой.');
+  const numeric=/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+  if(!numeric.test(low)||!numeric.test(high)||!Number.isInteger(precision)||precision<0||precision>3)throw error();
+  const min=Number(low),max=Number(high);
+  if(!Number.isFinite(min)||!Number.isFinite(max)||Math.abs(min)>1e9||Math.abs(max)>1e9||min>max||Number(min.toFixed(precision))!==min||Number(max.toFixed(precision))!==max)throw error();
+  return [String(min),String(max),String(precision)];
+}
+function pickRange(candidates, random=Math.random()) {
+  if(!candidates.length)return '';
+  const [min,max,precision]=candidates.map(Number);
+  const scale=10**precision,low=Math.round(min*scale),high=Math.round(max*scale);
+  return ((low+Math.floor(random*(high-low+1)))/scale).toFixed(precision);
+}
 function autoCandidates(field, definition = field) {
+  if(definition.type==='range') return rangeCandidates(field,definition);
   const values = field.autoMode === 'pool' ? field.autoOptions ?? [] : [field.autoValue];
   return values.filter(value => value?.trim() && (definition.type !== "select" || optionsFor(definition).includes(value)));
 }
@@ -788,7 +837,7 @@ function readScheduleDataset(settingsFor) {
     employees:activeFields().includes(employeeField) ? autoCandidates(employee) : [],
     fields:Object.fromEntries(activeFields().filter(field => !field.system && field.type !== 'photo').map(field => {
       const settings = settingsFor(field);
-      return [field.id, {type:field.type, mode:settings.autoMode ?? 'fixed', candidates:autoCandidates(settings,field)}];
+      return [field.id, {type:field.type, mode:field.type==='range'?'range':settings.autoMode ?? 'fixed', candidates:autoCandidates(settings,field)}];
     }))
   };
 }
@@ -838,7 +887,7 @@ function chooseAutoValues(config) {
       ? saved.candidates.filter(value => allowed.includes(value))
       : saved.candidates;
     if (candidates.length === 0) continue;
-    entries.push([field.id, pickValue(candidates)]);
+    entries.push([field.id, field.type==='range' ? pickRange(candidates) : pickValue(candidates)]);
   }
   return Object.fromEntries(entries);
 }
@@ -983,7 +1032,8 @@ byId('schedule-data-time').addEventListener('change', event => {
 });
 byId('schedule-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const config = readSchedule();
+  let config;
+  try { config=readSchedule(); } catch(error) { byId('schedule-status').textContent=error.message; return; }
   if (!config && byId('frequency').value !== 'off') return;
   if (serverScheduleCode) {
     await scheduleRequest('builderScheduleSave',config);
@@ -1001,7 +1051,8 @@ byId('schedule-form').addEventListener('submit', async event => {
 });
 byId('test-schedule').addEventListener('click', async () => {
   if (!byId('schedule-form').reportValidity()) return;
-  const config = readSchedule();
+  let config;
+  try { config=readSchedule(); } catch(error) { byId('schedule-status').textContent=error.message; return; }
   if (!config) return;
   if (serverScheduleCode) { await scheduleRequest('builderScheduleTest',config); return; }
   const dataset = scheduleDataset(config, config.perTime ? timeOffset(dailyTimes[editingRun]) : undefined);

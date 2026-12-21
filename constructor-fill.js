@@ -120,9 +120,9 @@
     const control = document.createElement(field.type==='long'?'textarea':'input');
     control.name = name;
     control.required = field.required;
-    if (field.type==='number') {
+    if (field.type==='number' || field.type==='range') {
       control.inputMode = 'decimal';
-      control.pattern = '-?([0-9]+([.,][0-9]+)?|[.,][0-9]+)';
+      control.pattern = (field.type==='range'?'[+\\-]?':'-?')+'([0-9]+([.,][0-9]+)?|[.,][0-9]+)';
     } else if (field.type==='date') {
       control.type = 'date';
     } else if (field.type==='time' || field.type==='employee') {

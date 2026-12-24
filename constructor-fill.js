@@ -116,8 +116,8 @@
       const selector=document.createElement('select');
       selector.name=name+':rangeOption';
       selector.required=field.required;
-      selector.add(new Option('Выберите вариант',''));
-      for(const item of field.ranges??[])selector.add(new Option(item.label+' ('+item.bounds[0]+' … '+item.bounds[1]+')',item.label));
+      selector.add(new Option('Выберите диапазон',''));
+      for(const item of field.ranges??[])selector.add(new Option(item.bounds[0]+' … '+item.bounds[1]+' (точность: '+(item.bounds[2]??'1')+')',item.label));
       const input=document.createElement('input');
       input.name=name;
       input.inputMode='decimal';

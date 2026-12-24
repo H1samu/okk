@@ -86,7 +86,8 @@ textarea { min-height:84px; resize:vertical }
 .list-options,.auto-options { display:grid; gap:8px }
 .list-options > button,.auto-options > button,.photo-field button { justify-self:start }
 .range-option { display:grid; gap:8px; padding:10px; border:1px solid var(--border); border-radius:10px }
-.range-option-bounds { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:8px }
+.range-option-bounds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+@media (max-width:480px) { .range-option-bounds { grid-template-columns:1fr } }
 .option-actions { display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end }
 .option-actions button { padding-inline:10px }
 .field .actions { min-width:0 }
@@ -259,17 +260,28 @@ const activeFields = () => fields.filter(field => !field.archived);
 const isList = field => ['select','selectRange'].includes(field.type);
 const optionsFor = (field) => [...new Set((field.type==='selectRange'?(field.ranges??[]).map(item=>item.label):field.options).map(value => value.trim()).filter(Boolean))];
 const cloneRanges = ranges => (ranges??[]).map(item=>({label:item.label,bounds:[...item.bounds]}));
-const rangeLabel = item => item.label+' ('+(item.bounds[0]||'…')+' … '+(item.bounds[1]||'…')+')';
+const rangeLabel = item => (item.bounds[0]||'…')+' … '+(item.bounds[1]||'…')+' (точность: '+(item.bounds[2]??'1')+')';
+let rangeSequence=0;
+function newRange(field,bounds=['','','1']) {
+  let label;
+  do { label='range-'+Date.now()+'-'+(++rangeSequence); }
+  while((field.ranges??[]).some(item=>item.label===label));
+  return {label,bounds:[...bounds]};
+}
+function autoCandidateLabel(field, value) {
+  const item=field.type==='selectRange'?field.ranges?.find(item=>item.label.trim()===value):null;
+  return item?rangeLabel(item):value;
+}
 function checkedRanges(field) {
   const ranges=field.ranges??[];
   if(!ranges.length||ranges.length>50)throw new Error('Добавь варианты для «'+field.title+'».');
   const seen=new Set();
-  return ranges.map(item=>{
+  return ranges.map((item,index)=>{
     const label=item.label.trim();
-    if(!label||label.length>150||seen.has(label))throw new Error('Укажи уникальные названия вариантов для «'+field.title+'».');
+    if(!label||label.length>150||seen.has(label))throw new Error('Проверь диапазоны поля «'+field.title+'».');
     seen.add(label);
-    const bounds=rangeCandidates({autoOptions:item.bounds},{title:field.title+' / '+label});
-    if(!bounds.length)throw new Error('Укажи границы для «'+label+'».');
+    const bounds=rangeCandidates({autoOptions:item.bounds},{title:field.title+' / диапазон '+(index+1)});
+    if(!bounds.length)throw new Error('Укажи границы диапазона '+(index+1)+' для «'+field.title+'».');
     return {label,bounds};
   });
 }
@@ -463,22 +475,20 @@ function listOptions(field) {
 function listRanges(field) {
   const block=document.createElement('fieldset');
   block.className='options';
-  const legend=document.createElement('legend');legend.textContent='Варианты и диапазоны';
+  const legend=document.createElement('legend');legend.textContent='Диапазоны для автозаполнения';
   const rows=document.createElement('div');rows.className='list-options';
   block.append(legend,rows);
-  const blank=()=>({label:'',bounds:['','','1']});
+  const blank=()=>newRange(field);
   field.ranges??=[];
   if(!field.ranges.length)field.ranges.push(blank());
   function render() {
     rows.replaceChildren();
     field.ranges.forEach((item,index)=>{
       const row=document.createElement('div');row.className='range-option';
-      const name=document.createElement('input');name.required=true;name.value=item.label;
-      name.addEventListener('input',()=>{item.label=name.value;});
-      name.addEventListener('change',()=>refreshFieldDefault(field,block));
       const grid=document.createElement('div');grid.className='range-option-bounds';
-      ['Минимум','Максимум'].forEach((label,i)=>{
+      ['Минимум (от)','Максимум (до)'].forEach((label,i)=>{
         const input=document.createElement('input');input.inputMode='decimal';input.required=true;
+        input.placeholder=i===0?'-5':'5';
         input.value=item.bounds[i]??'';
         input.addEventListener('input',()=>{item.bounds[i]=input.value;});
         input.addEventListener('change',()=>refreshFieldDefault(field,block));
@@ -495,10 +505,11 @@ function listRanges(field) {
       const remove=button('Убрать',()=>{field.ranges.splice(index,1);render();refreshFieldDefault(field,block);},'Убрать вариант '+(index+1));
       remove.disabled=field.ranges.length===1;
       const actions=document.createElement('div');actions.className='option-actions';actions.append(up,down,remove);
-      const top=document.createElement('div');top.className='option-row';top.append(labeled('Вариант '+(index+1),name),actions);
-      row.append(top,grid);rows.append(row);
+      row.append(grid,actions);rows.append(row);
     });
-    rows.append(button('Добавить вариант',()=>{field.ranges.push(blank());render();refreshFieldDefault(field,block);}));
+    const add=button('Добавить диапазон',()=>{field.ranges.push(blank());render();refreshFieldDefault(field,block);});
+    add.disabled=field.ranges.length>=50;
+    rows.append(add);
   }
   render();
   return block;
@@ -577,8 +588,9 @@ function renderFields(focusId, gripFocusId) {
     type.addEventListener('change', () => {
       const previous=field.type;
       field.type = type.value;
-      if(field.type==='selectRange' && previous==='select')field.ranges=optionsFor({...field,type:'select'}).map(label=>({label,bounds:['','','1']}));
-      if(field.type==='select' && previous==='selectRange')field.options=(field.ranges??[]).map(item=>item.label);
+      if(field.type==='selectRange' && previous==='select')field.ranges=optionsFor({...field,type:'select'}).map(()=>newRange(field));
+      if(field.type==='selectRange' && previous==='range')field.ranges=[newRange(field,[field.autoOptions?.[0]??'',field.autoOptions?.[1]??'',field.autoOptions?.[2]??'1'])];
+      if(field.type==='select' && previous==='selectRange')field.options=(field.ranges??[]).map(rangeLabel);
       delete field.autoValue;
       delete field.autoOptions;
       delete field.autoMode;
@@ -612,10 +624,9 @@ function renderFields(focusId, gripFocusId) {
 function valueControl(field, emptyLabel = 'Случайный вариант из списка') {
   if (isList(field)) {
     const control = document.createElement('select');
-    control.add(new Option(emptyLabel, ''));
+    control.add(new Option(field.type==='selectRange'?(emptyLabel==='Выберите вариант'?'Выберите диапазон':'Случайный диапазон') : emptyLabel, ''));
     for (const option of optionsFor(field)) {
-      const range=field.type==='selectRange'?field.ranges.find(item=>item.label.trim()===option):null;
-      control.add(new Option(range?rangeLabel(range):option, option));
+      control.add(new Option(autoCandidateLabel(field,option), option));
     }
     return control;
   }
@@ -779,13 +790,13 @@ function autoField(field, settings = field, isDefault = false) {
   const config = document.createElement('div');
   config.className = 'auto-config';
   const mode = document.createElement('select');
-  mode.add(new Option(isList(field) ? 'Значение / весь список' : 'Конкретное значение', 'fixed'));
-  mode.add(new Option('Из набора значений', 'pool'));
+  mode.add(new Option(field.type==='selectRange'?'Один / все диапазоны':isList(field) ? 'Значение / весь список' : 'Конкретное значение', 'fixed'));
+  mode.add(new Option(field.type==='selectRange'?'Из выбранных диапазонов':'Из набора значений', 'pool'));
   mode.value = settings.autoMode ?? 'fixed';
   const controls = document.createElement('div');
   config.append(labeled('Способ заполнения', mode), controls);
   block.append(config);
-  if(field.type==='selectRange'){const note=document.createElement('p');note.className='muted hint';note.textContent='При запуске выбирается вариант, затем случайное число в его диапазоне. Записывается только число.';block.append(note);}
+  if(field.type==='selectRange'){const note=document.createElement('p');note.className='muted hint';note.textContent='При запуске выбирается диапазон, затем случайное число между его границами. Записывается только число.';block.append(note);}
 
   function renderOptions(focusIndex) {
     settings.autoOptions ??= [''];
@@ -892,7 +903,7 @@ function renderScheduleValues() {
       const bounds=field.type==='range'?field.autoOptions:null;
       summary.textContent='По умолчанию: '+(bounds?.[0]?.trim()&&bounds?.[1]?.trim()
         ? bounds[0]+' … '+bounds[1]+' ('+(bounds[2]??'1')+' знака после запятой)'
-        : field.type==='range'?'пусто':autoCandidates(field,field).join(' / ')||(isList(field)?'случайный вариант из списка':'пусто'));
+        : field.type==='range'?'пусто':autoCandidates(field,field).map(value=>autoCandidateLabel(field,value)).join(' / ')||(field.type==='selectRange'?'случайный диапазон':isList(field)?'случайный вариант из списка':'пусто'));
       block.append(summary);
     }
     toggle.addEventListener('change',()=>{

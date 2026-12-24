@@ -5,7 +5,7 @@
   const fields = document.getElementById('generated-fields');
   const submit = document.getElementById('submit-pilot');
   const status = document.getElementById('status');
-  const photoResets = new Map();
+  const fieldResets = new Map();
   let cards = new Map();
   let renderedFormKey;
   let ready = false;
@@ -81,7 +81,7 @@
       clearPreview();
       input.focus();
     });
-    photoResets.set(field, () => {
+    fieldResets.set(field, () => {
       input.setCustomValidity('');
       clearPreview();
     });
@@ -112,6 +112,46 @@
   function fieldControl(field) {
     const name = String(field.col);
     if (field.type==='photo') return photoControl(field,name);
+    if (field.type==='selectRange') {
+      const selector=document.createElement('select');
+      selector.name=name+':rangeOption';
+      selector.required=field.required;
+      selector.add(new Option('Выберите вариант',''));
+      for(const item of field.ranges??[])selector.add(new Option(item.label+' ('+item.bounds[0]+' … '+item.bounds[1]+')',item.label));
+      const input=document.createElement('input');
+      input.name=name;
+      input.inputMode='decimal';
+      input.pattern='[+\\-]?([0-9]+([.,][0-9]+)?|[.,][0-9]+)';
+      input.required=field.required;
+      input.className='entry-control';
+      const label=document.createElement('label');
+      label.textContent='Фактическое число';
+      label.append(input);
+      const status=document.createElement('p');
+      status.className='entry-note';
+      status.setAttribute('role','status');
+      status.style.margin='0';
+      function check(){
+        selector.required=field.required||Boolean(input.value.trim());
+        input.required=field.required||Boolean(selector.value);
+        const item=(field.ranges??[]).find(item=>item.label===selector.value);
+        status.textContent='';
+        if(!item||!input.value.trim())return;
+        const value=Number(input.value.trim().replace(',','.'));
+        if(!Number.isFinite(value))return;
+        if(value<Number(item.bounds[0])||value>Number(item.bounds[1])){
+          status.textContent='Вне заданного диапазона. Убедитесь, что указано фактическое значение.';
+          status.style.color='#a04b16';
+        }else{
+          status.textContent='Значение в заданном диапазоне.';
+          status.style.color='';
+        }
+      }
+      selector.addEventListener('change',check);
+      input.addEventListener('input',check);
+      fieldResets.set(field,()=>{selector.required=input.required=field.required;status.textContent='';});
+      return window.hismarFormQuestions.control(field.label,field.required,selector,label,status);
+    }
     if (field.type==='select') {
       return window.hismarFormQuestions.radios({
         label:field.label, required:field.required, name, options:field.options
@@ -136,10 +176,10 @@
     }
     return window.hismarFormQuestions.control(field.label, control.required, control);
   }
-  form.addEventListener('reset', () => photoResets.forEach(reset => reset()));
+  form.addEventListener('reset', () => fieldResets.forEach(reset => reset()));
 
   function fieldKey(field) {
-    return [field.col,field.header,field.label,field.type,field.required === true,field.options || []];
+    return [field.col,field.header,field.label,field.type,field.required === true,field.options || [],field.ranges || []];
   }
   function renderFields(result) {
     const key = JSON.stringify([result.live === true, result.fields.map(fieldKey)]);
@@ -154,8 +194,8 @@
     });
     for (const [id,card] of cards) {
       if (!next.has(id)) {
-        photoResets.get(card.field)?.();
-        photoResets.delete(card.field);
+        fieldResets.get(card.field)?.();
+        fieldResets.delete(card.field);
       }
     }
     cards = next;
@@ -229,8 +269,8 @@
       handoff?.remember?.(code,null,sessionToken);
       ready = false;
       renderedFormKey = undefined;
-      photoResets.forEach(reset => reset());
-      photoResets.clear();
+      fieldResets.forEach(reset => reset());
+      fieldResets.clear();
       cards.clear();
       fields.replaceChildren();
       updateAccess();

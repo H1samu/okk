@@ -103,6 +103,7 @@ legend { padding:0 5px; font-size:14px; font-weight:700 }
 .status:empty { display:none }
 #schedule-status { margin-bottom:8px }
 .schedule-grid { margin:12px 0 }
+#month-day-group { display:grid; gap:8px }
 #daily-times { margin-bottom:12px }
 #daily-time-list { display:grid; gap:8px; max-width:380px; margin-bottom:8px }
 .weekdays { display:flex; gap:12px; flex-wrap:wrap; margin:12px 0 }
@@ -188,7 +189,8 @@ main{padding:0 0 2px}
 </div>
 <div id="month-day-group" hidden>
 <label>Число месяца<input id="month-day" type="number" min="1" max="31" step="1" value="1" required></label>
-<small class="muted">Месяц без выбранного числа пропускается.</small>
+<label>Разброс даты, ± дней<input id="month-day-spread" type="number" min="0" max="30" step="1" value="0" required></label>
+<small class="muted">Каждый месяц случайно выбирается один день в заданном интервале. Все запуски выполняются в этот день. Границы ограничены текущим месяцем.</small>
 </div>
 </div>
 <fieldset id="daily-times" hidden disabled>
@@ -253,6 +255,8 @@ let scheduleTestAttempt = null;
 let pendingRuns = [];
 let nextSlot = null;
 const dailyTimes = ['09:00', '20:00'];
+const hasMultipleTimes = frequency => ['multiple','monthly'].includes(frequency);
+const draftMonthChoices = new WeakMap();
 let nextField = 4;
 let view = 'edit';
 const byId = (id) => document.getElementById(id);
@@ -666,13 +670,39 @@ function moscowWallTime(date = new Date()) {
   return Date.UTC(parts.year, Number(parts.month) - 1, parts.day, parts.hour, parts.minute, parts.second);
 }
 
+function draftMonthBounds(config, day) {
+  const last=new Date(Date.UTC(day.getUTCFullYear(),day.getUTCMonth()+1,0)).getUTCDate();
+  const spread=config.monthSpreadDays;
+  return [Math.min(last,Math.max(1,config.monthDay-spread)),Math.min(last,config.monthDay+spread)];
+}
+function draftMonthDay(config,day) {
+  if(config.monthSpreadDays===undefined)return config.monthDay;
+  const month=Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),1);
+  let choices=draftMonthChoices.get(config);
+  if(!choices){choices=new Map();draftMonthChoices.set(config,choices);}
+  if(!choices.has(month)){
+    const [low,high]=draftMonthBounds(config,day);
+    choices.set(month,low+Math.floor(Math.random()*(high-low+1)));
+  }
+  return choices.get(month);
+}
+function prepareDraftMonth(config,now) {
+  if(config.frequency!=='monthly'||config.monthSpreadDays===undefined)return;
+  const day=new Date(now),month=Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),1);
+  const [low,high]=draftMonthBounds(config,day);
+  const nowInDay=now-Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate());
+  const earliest=Math.max(0,config.times[0]-config.spreadSeconds*1000);
+  const first=Math.max(low,day.getUTCDate()+Number(nowInDay>=earliest));
+  const choice=first<=high?first+Math.floor(Math.random()*(high-first+1)):0;
+  draftMonthChoices.set(config,new Map([[month,choice]]));
+}
 function nextScheduledSlot(config, after) {
   const day = new Date(after);
   day.setUTCHours(0, 0, 0, 0);
   for (;;) {
     const matches = config.frequency === 'daily' || config.frequency === 'multiple'
       || (config.frequency === 'weekly' && config.weekdays.includes(day.getUTCDay()))
-      || (config.frequency === 'monthly' && day.getUTCDate() === config.monthDay);
+      || (config.frequency === 'monthly' && day.getUTCDate() === draftMonthDay(config,day));
     if (matches) {
       for (const offset of config.times) {
         const slot = day.getTime() + offset;
@@ -688,9 +718,14 @@ function timeOffset(time) {
   return (hours * 60 + minutes) * 60_000;
 }
 
-function timeWithSpread(slot, spreadSeconds) {
+function timeWithSpread(slot, spreadSeconds, sameDay=false) {
   if (!spreadSeconds) return slot;
-  const offset = Math.floor(Math.random() * (2 * spreadSeconds + 1)) - spreadSeconds;
+  let low=-spreadSeconds,high=spreadSeconds;
+  if(sameDay){
+    const secondsOfDay=((slot%86400000+86400000)%86400000)/1000;
+    low=Math.max(low,-secondsOfDay);high=Math.min(high,86399-secondsOfDay);
+  }
+  const offset=low+Math.floor(Math.random()*(high-low+1));
   return slot + offset * 1000;
 }
 
@@ -698,7 +733,7 @@ function queueNextRun(notBefore = -Infinity) {
   const spreadMs = schedule.spreadSeconds * 1000;
   // A later nominal slot can run earlier once its offset is applied.
   while (!pendingRuns.length || nextSlot - spreadMs <= pendingRuns[0].planned) {
-    const planned = timeWithSpread(nextSlot, schedule.spreadSeconds);
+    const planned = timeWithSpread(nextSlot, schedule.spreadSeconds,schedule.frequency==='monthly'&&schedule.monthSpreadDays!==undefined);
     if (planned > notBefore) {
       pendingRuns.push({nominal:nextSlot, planned});
       pendingRuns.sort((a, b) => a.planned - b.planned || a.nominal - b.nominal);
@@ -731,7 +766,7 @@ function renderDailyTimes(focusIndex) {
       renderScheduleValues();
       renderDailyTimes(Math.min(index, dailyTimes.length - 1));
     }, 'Убрать время запуска ' + (index + 1));
-    remove.disabled = dailyTimes.length === 2;
+    remove.disabled = dailyTimes.length <= (byId('frequency').value==='monthly'?1:2);
     row.append(labeled('Запуск ' + (index + 1), input), remove);
     list.append(row);
   });
@@ -862,10 +897,10 @@ function runOverrides(index) {
 function runFieldSettings(index, field) {
   return runOverrides(index).get(overrideKey(field)) ?? field;
 }
-function currentRunIndex() { return byId('frequency').value === 'multiple' ? editingRun : -1; }
+function currentRunIndex() { return hasMultipleTimes(byId('frequency').value) ? editingRun : -1; }
 
 function renderScheduleDataControls() {
-  const multiple = byId('frequency').value === 'multiple';
+  const multiple = hasMultipleTimes(byId('frequency').value);
   byId('schedule-data-controls').hidden = !multiple;
   const select = byId('schedule-data-time');
   select.disabled = !multiple;
@@ -917,7 +952,7 @@ function renderScheduleValues() {
 function renderSchedule() {
   const frequency = byId('frequency').value;
   const enabled = frequency !== 'off';
-  const multiple = frequency === 'multiple';
+  const multiple = hasMultipleTimes(frequency);
   byId('schedule-time-group').hidden = !enabled || multiple;
   byId('schedule-time').disabled = !enabled || multiple;
   byId('daily-times').hidden = !multiple;
@@ -928,6 +963,12 @@ function renderSchedule() {
   byId('weekdays').disabled = frequency !== 'weekly';
   byId('month-day-group').hidden = frequency !== 'monthly';
   byId('month-day').disabled = frequency !== 'monthly';
+  byId('month-day-spread').disabled=frequency!=='monthly';
+  if(multiple){
+    if(frequency==='multiple'&&dailyTimes.length<2)dailyTimes.push('');
+    if(!dailyTimes.length)dailyTimes.push(byId('schedule-time').value||'20:00');
+    renderDailyTimes();
+  }
   byId('test-schedule').disabled = !enabled || scheduleBusy || !serverScheduleCode;
   renderScheduleControls();
   renderScheduleValues();
@@ -978,12 +1019,15 @@ function readSchedule() {
     byId('schedule-status').textContent = 'Выбери хотя бы один день недели.';
     return null;
   }
-  const times = frequency === 'multiple' ? dailyTimes : [byId('schedule-time').value];
+  const times = hasMultipleTimes(frequency) ? dailyTimes : [byId('schedule-time').value];
+  const monthSpreadDays=Number(byId('month-day-spread').value);
+  if(frequency==='monthly'&&(!Number.isInteger(monthSpreadDays)||monthSpreadDays<0||monthSpreadDays>30))throw new Error('Разброс дней должен быть от 0 до 30.');
+  if(times.length<1||times.length>48||(frequency==='multiple'&&times.length<2)||times.some(time=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))throw new Error('Укажи время каждого запуска.');
   if (new Set(times).size !== times.length) {
     byId('schedule-status').textContent = 'Для каждого запуска укажи своё время.';
     return null;
   }
-  const multiple = frequency === 'multiple';
+  const multiple = hasMultipleTimes(frequency);
   const entries = times.map((time,index) => ({
     time:timeOffset(time), ...readScheduleDataset(field=>runFieldSettings(multiple ? index : -1,field)),
     overrideIds:activeFields().filter(field=>runOverrides(multiple ? index : -1).has(overrideKey(field))).map(field=>field.id)
@@ -992,6 +1036,7 @@ function readSchedule() {
     frequency, times:entries.map(entry=>entry.time),
     spreadSeconds:Number(byId('time-spread').value)*60, weekdays:checkedDays,
     monthDay:Number(byId('month-day').value),
+    ...(frequency==='monthly'?{monthSpreadDays}:{}),
     ...(multiple ? {perTime:entries} : entries[0])
   };
 }
@@ -1057,6 +1102,7 @@ function schedulePayload(config) {
   return {
     frequency:config.frequency, times:config.times, spreadSeconds:config.spreadSeconds,
     weekdays:config.weekdays, monthDay:config.monthDay,
+    ...(config.frequency==='monthly'&&config.monthSpreadDays!==undefined?{monthSpreadDays:config.monthSpreadDays}:{}),
     ...(config.perTime
       ? {perTime:config.perTime.map(dataset => ({time:dataset.time,...payloadDataset(dataset,headers)}))}
       : payloadDataset(config,headers))
@@ -1083,9 +1129,10 @@ function restoreServerSchedule(config,defaults) {
   byId('frequency').value=config.frequency;
   byId('time-spread').value=config.spreadSeconds/60;
   byId('month-day').value=config.monthDay||1;
+  byId('month-day-spread').value=config.monthSpreadDays??0;
   if(config.times?.length) {
     byId('schedule-time').value=clock(config.times[0]);
-    if(config.frequency==='multiple') dailyTimes.splice(0,dailyTimes.length,...config.times.map(clock));
+    if(hasMultipleTimes(config.frequency)) dailyTimes.splice(0,dailyTimes.length,...config.times.map(clock));
   }
   for(const input of byId('weekdays').querySelectorAll('input')) input.checked=(config.weekdays||[]).includes(Number(input.value));
   const datasets=config.perTime ?? [config];
@@ -1100,7 +1147,7 @@ function restoreServerSchedule(config,defaults) {
       if(overridden) {
         const settings=copySettings(field);
         restore(settings,stored.mode,stored.candidates);
-        runOverrides(config.frequency==='multiple'?index:-1).set(overrideKey(field),settings);
+        runOverrides(hasMultipleTimes(config.frequency)?index:-1).set(overrideKey(field),settings);
       }
     }
   });
@@ -1174,6 +1221,7 @@ byId('schedule-form').addEventListener('submit', async event => {
   nextSlot = null;
   if (schedule) {
     const now = moscowWallTime();
+    prepareDraftMonth(schedule,now);
     nextSlot = nextScheduledSlot(schedule, now - schedule.spreadSeconds * 1000);
     queueNextRun(now);
   }
@@ -1251,6 +1299,7 @@ function useMasterJournal(journal) {
   singleValues.clear();
   editingRun = 0;
   byId('schedule-form').reset();
+  byId('month-day-spread').value='0';
   renderDailyTimes();
   updateScheduleStatus();
   targetHeaders = journal?.headers ?? null;

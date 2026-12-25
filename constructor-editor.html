@@ -195,6 +195,7 @@ main{padding:0 0 2px}
 </div>
 <fieldset id="daily-times" hidden disabled>
 <legend>Время запусков (МСК)</legend>
+<p id="weekly-times-hint" class="muted hint" hidden>Все указанные времена применяются к каждому выбранному дню недели. Разброс времени не выходит за пределы этого дня.</p>
 <div id="daily-time-list"></div>
 <button type="button" id="add-daily-time">Добавить время</button>
 </fieldset>
@@ -255,7 +256,7 @@ let scheduleTestAttempt = null;
 let pendingRuns = [];
 let nextSlot = null;
 const dailyTimes = ['09:00', '20:00'];
-const hasMultipleTimes = frequency => ['multiple','monthly'].includes(frequency);
+const hasMultipleTimes = frequency => ['multiple','monthly','weekly'].includes(frequency);
 const draftMonthChoices = new WeakMap();
 let nextField = 4;
 let view = 'edit';
@@ -733,7 +734,7 @@ function queueNextRun(notBefore = -Infinity) {
   const spreadMs = schedule.spreadSeconds * 1000;
   // A later nominal slot can run earlier once its offset is applied.
   while (!pendingRuns.length || nextSlot - spreadMs <= pendingRuns[0].planned) {
-    const planned = timeWithSpread(nextSlot, schedule.spreadSeconds,schedule.frequency==='monthly'&&schedule.monthSpreadDays!==undefined);
+    const planned = timeWithSpread(nextSlot, schedule.spreadSeconds,(schedule.frequency==='monthly'&&schedule.monthSpreadDays!==undefined)||(schedule.frequency==='weekly'&&Boolean(schedule.perTime)));
     if (planned > notBefore) {
       pendingRuns.push({nominal:nextSlot, planned});
       pendingRuns.sort((a, b) => a.planned - b.planned || a.nominal - b.nominal);
@@ -766,7 +767,7 @@ function renderDailyTimes(focusIndex) {
       renderScheduleValues();
       renderDailyTimes(Math.min(index, dailyTimes.length - 1));
     }, 'Убрать время запуска ' + (index + 1));
-    remove.disabled = dailyTimes.length <= (byId('frequency').value==='monthly'?1:2);
+    remove.disabled = dailyTimes.length <= (byId('frequency').value==='multiple'?2:1);
     row.append(labeled('Запуск ' + (index + 1), input), remove);
     list.append(row);
   });
@@ -957,6 +958,7 @@ function renderSchedule() {
   byId('schedule-time').disabled = !enabled || multiple;
   byId('daily-times').hidden = !multiple;
   byId('daily-times').disabled = !multiple;
+  byId('weekly-times-hint').hidden=frequency!=='weekly';
   byId('spread-group').hidden = !enabled;
   byId('time-spread').disabled = !enabled;
   byId('weekdays').hidden = frequency !== 'weekly';

@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://docs.google.com" crossorigin>
 <script src="auth-guard.js"></script>
 <script src="journal-catalog.js"></script>
 <meta charset="UTF-8">
@@ -193,6 +196,9 @@
     document.addEventListener('gcheck:user', () => {
       if(!hasJournalAccess()) location.replace('index.html');
     });
+    // Загрузка библиотеки не зависит от каталога. Обработчик ошибки
+    // установлен сразу, даже если каталог не загрузится.
+    const chartsReady = loadCharts().then(()=>({ok:true}),error=>({error}));
     try{
       const all = await loadJournalCatalog();
       journal = all.find(j => j.id === journalId);
@@ -212,6 +218,9 @@
     if(!journal.sheetId){ showError('Для этого журнала не указан sheetId.'); return; }
 
     try {
+      const charts = await chartsReady;
+      if(!charts.ok) throw charts.error;
+      if(!hasJournalAccess()) return;
       const data = await loadSheet();
       initTable(data);
     } catch (error) {
@@ -252,7 +261,6 @@
   }
 
   async function loadSheet(){
-    await loadCharts();
     const sheetUrl = new URL(journal.sheetUrl);
     const url = new URL('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(journal.sheetId) + '/gviz/tq');
     url.searchParams.set('gid', sheetUrl.searchParams.get('gid'));

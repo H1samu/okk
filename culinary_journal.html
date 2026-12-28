@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
 <script src="auth-guard.js"></script>
 <script src="journal-catalog.js"></script>
 <meta charset="UTF-8">
@@ -308,6 +309,17 @@
   async function loadSheet(view, signal){
     const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + journal.sheetId;
 
+    const knownTitle = view?.sheetName || journal.sheetName || '';
+    const readValues = async title => {
+      const q = "'" + title.replace(/'/g, "''") + "'";
+      const response = await fetch(`${base}/values/${encodeURIComponent(q)}?key=${API_KEY}`, { signal });
+      if(!response.ok) throw new Error('http ' + response.status);
+      return (await response.json()).values || [];
+    };
+    // Если название известно, запускаем чтение одновременно с метаданными.
+    // До сверки gid/названия результат не показываем.
+    const earlyValues = knownTitle ? readValues(knownTitle).then(values=>({values}),error=>({error})) : null;
+
     // 1) метаданные. Лист ищем: явный gid → название → gid из sheetUrl → первый лист
     let meta = null;
     try{
@@ -330,10 +342,8 @@
     }
     if(!title) throw new Error('не удалось определить лист');
 
-    const q = "'" + title.replace(/'/g, "''") + "'";
-    const vr = await fetch(`${base}/values/${encodeURIComponent(q)}?key=${API_KEY}`, { signal });
-    if(!vr.ok) throw new Error('http ' + vr.status);
-    const values = (await vr.json()).values || [];
+    const early = earlyValues && title === knownTitle ? await earlyValues : null;
+    const values = early && !early.error ? early.values : await readValues(title);
     signal.throwIfAborted();
     if(values.length === 0){ contentEl.innerHTML = '<div class="state-box">В этом журнале пока нет записей.</div>'; return; }
 
@@ -358,6 +368,7 @@
       : ((headerRows > 1 || merges.length) ? 'grid' : 'table');
 
     if(mode === 'table') initTable(); else initGrid();
+    performance.mark('hismar-journal-table-visible');
   }
 
   // ===== Режим «как есть» =====

@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <script src="auth-guard.js"></script>
 <script src="journal-catalog.js"></script>
 <script src="constructor-api.js"></script>
@@ -415,12 +418,31 @@
   if(!journalId){
     titleEl.textContent = 'Журнал не указан';
     showError('В адресе страницы нет параметра ?id=... — вернитесь в каталог и откройте журнал через карточку.');
-  } else {
+  } else if (window.gcheckUser) {
+    const sessionToken = window.gcheckUser.token;
+    const canRead = () => {
+      const user = window.gcheckUser;
+      const allowed = user?.allowed;
+      try {
+        const session = JSON.parse(localStorage.getItem('gcheck_auth') || 'null');
+        return Boolean(user?.token === sessionToken && session?.token === sessionToken &&
+          session.exp > Date.now() && (allowed === '*' || (Array.isArray(allowed) && allowed.includes(journalId))));
+      } catch { return false; }
+    };
+    // builderRows проверяет права и актуальную привязку на сервере.
+    // Результат используется только после разрешения актуального каталога.
+    const hint = window.peekJournalCatalog?.().find(j => j.id === journalId);
+    const preloadedRows = canRead() && hint && isConstructorJournal(hint) &&
+      !['temperature.html','cleaning.html','cleaning03.html','cleaning04.html','culinary_journal.html','incoming.html'].includes(hint.viewer)
+      ? window.hismarConstructor('builderRows',{journal:journalId}).then(data=>({data}),error=>({error}))
+      : null;
+    document.addEventListener('gcheck:user', () => {
+      if (!canRead()) location.replace('index.html');
+    });
     loadJournalCatalog()
       .then(all => {
         journal = all.find(j => j.id === journalId);
-        const a = window.gcheckUser.allowed;
-        if(journal && a !== '*' && !(Array.isArray(a) && a.includes(journal.id))){
+        if(journal && !canRead()){
           location.replace('index.html'); return;
         }
         if(!journal){
@@ -445,8 +467,12 @@
         }
 
         if (isConstructorJournal(journal)) {
-          window.hismarConstructor('builderRows',{journal:journalId})
-            .then(data=>initTable(data.values||[]))
+          const request = preloadedRows
+            ? preloadedRows.then(result => result.error && canRead()
+                ? window.hismarConstructor('builderRows',{journal:journalId})
+                : result.data)
+            : window.hismarConstructor('builderRows',{journal:journalId});
+          request.then(data=>{ if (canRead()) initTable(data.values||[]); })
             .catch(err=>showError('Не удалось загрузить записи. '+err.message));
           return;
         }
@@ -459,7 +485,7 @@
             if(!r.ok) throw new Error('http ' + r.status);
             return r.json();
           })
-          .then(data => initTable(data.values || []))
+          .then(data => { if (canRead()) initTable(data.values || []); })
           .catch(err => {
             showError('Не удалось загрузить данные таблицы. Проверьте: доступ таблицы "по ссылке — Читатель", правильность sheetId/sheetName, и ограничения API-ключа. (' + err.message + ')');
           });
@@ -536,6 +562,7 @@
 
   // ===== Данные =====
   function initTable(rows){
+    performance.mark('hismar-journal-rows-received');
     if(rows.length === 0){
       stateBox.textContent = 'В этом журнале пока нет ни одной записи.';
       return;
@@ -570,6 +597,7 @@
     toolbarEl.style.display = '';
     tableSearch.addEventListener('input', () => { page = 1; drawTable(); });
     drawTable();
+    performance.mark('hismar-journal-table-visible');
   }
 
   function parseRuDate(str){
@@ -588,8 +616,13 @@
     return isNaN(dt.getTime()) ? null : dt.getTime();
   }
 
-  function compareCells(av, bv){
-    const ad = parseRuDate(av), bd = parseRuDate(bv);
+  function compareCells(av, bv, dates){
+    const getDate = value => {
+      if (!dates) return parseRuDate(value);
+      if (!dates.has(value)) dates.set(value,parseRuDate(value));
+      return dates.get(value);
+    };
+    const ad = getDate(av), bd = getDate(bv);
     if(ad !== null && bd !== null) return ad - bd;
 
     const numRe = /^-?[\d.,]+$/;
@@ -610,8 +643,9 @@
     }
 
     if(sortCol !== null){
+      const dates = new Map();
       rows = rows.slice().sort((a, b) => {
-        const cmp = compareCells(a.cells[sortCol], b.cells[sortCol]);
+        const cmp = compareCells(a.cells[sortCol], b.cells[sortCol],dates);
         // Стабильность: при равных значениях — по исходному порядку в таблице
         return (cmp * sortDir) || ((a.idx - b.idx) * sortDir);
       });

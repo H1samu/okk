@@ -236,7 +236,7 @@
         handoff?.preview?.(code,sessionToken).then(showPreview);
     }
     window.addEventListener('storage', onSchemas);
-    (handoff?.preview || handoff?.take)?.(code, sessionToken).then(showPreview);
+    (window.initialFormPreview || (handoff?.preview || handoff?.take)?.(code, sessionToken))?.then(showPreview);
     verifiedForm.then(result=>{
       window.removeEventListener('storage',onSchemas);
       checking = false;

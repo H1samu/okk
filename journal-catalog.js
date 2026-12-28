@@ -192,6 +192,14 @@
     return inflight;
   }
 
+  // Только подсказка для параллельного запуска авторизованного запроса.
+  // Не является источником для отображения или выбора листа.
+  window.peekJournalCatalog = () => {
+    const saved = cachedCatalog();
+    const age = Date.now() - (saved?.at ?? 0);
+    return saved && age >= 0 && age < staleMs ? saved.data : [];
+  };
+
   window.loadJournalCatalog = (options={}) => {
     const {staleWhileRevalidate=false,...fetchOptions}=options;
     const previous=cachedCatalog();

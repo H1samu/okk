@@ -5,10 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Журналы — Hismar Check</title>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
 <script src="auth-guard.js" data-form-profile="catalog"></script>
 <script src="constructor-api.js"></script>
 <script src="journal-catalog.js"></script>
 <script src="favorites.js"></script>
+<script>
+  if (window.gcheckUser) {
+    window.initialJournalCatalog = loadJournalCatalog({staleWhileRevalidate:true});
+    window.initialJournalCatalog.catch(() => {});
+  }
+</script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3a5a52">
 <link rel="icon" href="icon-192.png">
@@ -1052,8 +1060,23 @@ function renderUser(){
     journals = visible(allJournals).map(normalizeTags);
     updateFavBadge(); renderTags(); renderList();
     window.hismarFormHandoff?.preload?.(journals);
+    if (!window.hismarFormAssetsWarm && !navigator.connection?.saveData) {
+      window.hismarFormAssetsWarm = true;
+      const warm = () => {
+        for (const href of ['constructor-fill.js','constructor-questions.js','constructor-form.css']) {
+          const link = document.createElement('link');
+          link.rel = 'prefetch';
+          link.href = href;
+          document.head.append(link);
+        }
+      };
+      if (window.requestIdleCallback) requestIdleCallback(warm,{timeout:3000});
+      else setTimeout(warm,1000);
+    }
   }
   document.addEventListener('hismar:catalog-updated',event=>showCatalog(event.detail));
+  // Повторный вызов использует память/текущий запрос. Если раннее
+  // обновление успело завершиться, берём уже новый каталог.
   loadJournalCatalog({staleWhileRevalidate:true})
     .then(showCatalog)
     .catch(() => {

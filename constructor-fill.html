@@ -13,6 +13,7 @@
     if (window.gcheckUser) {
       const journal = new URLSearchParams(location.search).get('id') || '';
       window.initialForm = window.hismarConstructor('builderForm',{journal,includeProfile:true});
+      window.initialFormPreview = window.hismarFormHandoff?.preview?.(journal,window.gcheckUser.token);
       window.initialForm.then(result=>window.gcheckFormProfile?.(result.profile),
                               ()=>window.gcheckFormProfile?.());
     }

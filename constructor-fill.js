@@ -153,9 +153,11 @@
       return window.hismarFormQuestions.control(field.label,field.required,selector,label,status);
     }
     if (field.type==='select') {
-      return window.hismarFormQuestions.radios({
-        label:field.label, required:field.required, name, options:field.options
+      const card = window.hismarFormQuestions.radios({
+        label:field.label, required:field.required, name, options:field.options, searchable:true
       });
+      if (card.resetChoice) fieldResets.set(field, card.resetChoice);
+      return card;
     }
     const control = document.createElement(field.type==='long'?'textarea':'input');
     control.name = name;

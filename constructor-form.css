@@ -100,41 +100,19 @@
   background:#f7faf6;
 }
 .journal-entry .entry-choice-list {
-  max-height:18rem;
+  /* Three standard touch-friendly rows; longer answers may wrap. */
+  max-height:144px;
   overflow-y:auto;
-  padding:4px;
-  border:1px solid var(--entry-border);
-  border-radius:8px;
+  scrollbar-width:thin;
+  scrollbar-color:#a6c1a8 transparent;
+  scrollbar-gutter:stable;
 }
 .journal-entry .entry-choice-list .entry-option {
-  padding:8px;
-  border-radius:6px;
+  min-height:48px;
+  line-height:1.25;
+  padding:4px;
 }
-.journal-entry .entry-choice-list .entry-option:hover,
-.journal-entry .entry-choice-list .entry-option:has(input:checked) { background:#edf5eb }
-.journal-entry .entry-choice-count {
-  margin:7px 0;
-  color:var(--entry-muted);
-  font-size:13px;
-}
-.journal-entry .entry-choice-more {
-  width:100%;
-  min-height:44px;
-  padding:8px 12px;
-  border:1px solid var(--entry-border);
-  border-radius:8px;
-  background:#fff;
-  color:var(--entry-accent);
-  font:inherit;
-  font-weight:600;
-  cursor:pointer;
-}
-.journal-entry .entry-choice-more:hover { background:#edf5eb }
-.journal-entry .entry-choice-other {
-  margin-top:10px;
-  padding-top:6px;
-  border-top:1px solid var(--entry-border);
-}
+.journal-entry .entry-choice-list .entry-option:hover { color:var(--entry-accent) }
 .journal-entry .entry-choice-custom { margin-top:6px }
 .journal-entry .entry-actions { margin-top:16px }
 .journal-entry .entry-submit {

@@ -55,8 +55,6 @@ window.hismarFormQuestions = (() => {
   }
 
   function searchableRadios({label, required, name, options, selected, onChange}) {
-    const pageSize = 6;
-    let limit = pageSize;
     const card = question();
     const group = document.createElement('fieldset');
     group.className = 'entry-group';
@@ -71,13 +69,9 @@ window.hismarFormQuestions = (() => {
     });
     const list = document.createElement('div');
     list.className = 'entry-choice-list';
-    const count = document.createElement('div');
-    count.className = 'entry-choice-count';
-    count.setAttribute('role', 'status');
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'entry-choice-more';
-    more.textContent = 'Показать ещё';
+    list.tabIndex = 0;
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'Варианты ответа: ' + label);
     const normalize = value => String(value).toLocaleLowerCase('ru').replace(/ё/g, 'е').trim();
     const entries = options.map(option => {
       const row = document.createElement('label');
@@ -96,8 +90,6 @@ window.hismarFormQuestions = (() => {
       });
       return {row, input, normalized:normalize(option)};
     });
-    const other = document.createElement('div');
-    other.className = 'entry-choice-other';
     const otherRow = document.createElement('label');
     otherRow.className = 'entry-option';
     const otherRadio = document.createElement('input');
@@ -121,7 +113,7 @@ window.hismarFormQuestions = (() => {
       if (otherRadio.checked) custom.focus();
       if (onChange) onChange(otherRadio.value);
     });
-    other.append(otherRow, custom);
+    list.append(otherRow);
 
     function validateCustom() {
       custom.setCustomValidity(otherRadio.checked && !custom.value.trim() ? 'Введите свой ответ.' : '');
@@ -133,24 +125,17 @@ window.hismarFormQuestions = (() => {
     }
     function render() {
       const terms = normalize(search.value).split(/\s+/).filter(Boolean);
-      const matching = entries.filter(entry => terms.every(term => entry.normalized.includes(term)));
-      const shown = new Set(matching.slice(0, limit));
-      for (const entry of entries) entry.row.hidden = !shown.has(entry) && !entry.input.checked;
-      list.hidden = !entries.some(entry => !entry.row.hidden);
-      count.textContent = matching.length ?
-        'Показано ' + Math.min(limit, matching.length) + ' из ' + matching.length +
-          (terms.length ? ' найденных' : '') :
-        'Ничего не найдено. Можно ввести свой ответ.';
-      more.hidden = matching.length <= limit;
+      for (const entry of entries) {
+        entry.row.hidden = !entry.input.checked && !terms.every(term => entry.normalized.includes(term));
+      }
     }
-    search.addEventListener('input', () => { limit = pageSize; render(); list.scrollTop = 0; });
-    more.addEventListener('click', () => { limit += pageSize; render(); });
-    if (options.length > 0) group.append(title('legend', label, required), search, list, count, more, other);
-    else group.append(title('legend', label, required), other);
+    search.addEventListener('input', () => { render(); list.scrollTop = 0; });
+    group.append(title('legend', label, required));
+    if (options.length > 0) group.append(search);
+    group.append(list, custom);
     card.append(group);
     card.resetChoice = () => {
       search.value = '';
-      limit = pageSize;
       entries.forEach(entry => { entry.input.checked = entry.input.defaultChecked; });
       otherRadio.checked = false;
       custom.value = '';

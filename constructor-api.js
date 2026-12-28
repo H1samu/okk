@@ -1,7 +1,7 @@
 window.hismarConstructor = async (action, params) => {
   const token = window.gcheckUser?.token;
   if (!token) throw new Error('Войди в Hismar Check.');
-  const url = 'https://script.google.com/macros/s/AKfycbwv9HkAj_gcDPXFLhFtrDUkYKLPBCoY2B5VTrPN-jv9587omzHliM_yRrUc9BOjsG-8Ag/exec';
+  const url = 'https://script.google.com/macros/s/AKfycbw65iyi4m1X3Bu1KIrcJwiQCnqQ83odteQc2MtEYnkEjHCiVqQV6sIVwJoUYrCQFR2ALQ/exec';
   const measured = ['builderForm','builderForms','builderRows'].includes(action);
   const started = measured ? performance.now() : 0;
   try {

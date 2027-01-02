@@ -203,15 +203,15 @@
     border:1px solid var(--border);
     border-radius:var(--radius);
     overflow:auto;
+    width:fit-content;
     max-width:100%;
     max-height:65vh;
   }
   table{
     border-collapse:separate;
     border-spacing:0;
-    width:100%;
+    width:max-content;
     font-size:13px;
-    white-space:nowrap;
   }
   thead th{
     position:sticky;
@@ -220,7 +220,8 @@
     background:var(--accent-soft);
     color:var(--text);
     text-align:left;
-    padding:10px 14px;
+    min-width:7rem;
+    padding:10px 12px;
     font-weight:600;
     border-bottom:1px solid var(--border-strong);
   }
@@ -229,15 +230,24 @@
     user-select:none;
   }
   th.sortable:hover{background:#dfe9e5;}
+  th .column-heading{
+    /* Заголовок переносится в пределах ширины колонки, рассчитанной по ячейкам. */
+    contain:inline-size;
+    display:flex;
+    align-items:center;
+    gap:4px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
   th .sort-arrow{
-    display:inline-block;
-    margin-left:4px;
+    flex:none;
     color:var(--text-muted);
     font-size:11px;
   }
   th.sort-active .sort-arrow{color:var(--accent);}
   tbody td{
-    padding:9px 14px;
+    padding:9px 12px;
+    white-space:nowrap;
     border-bottom:1px solid var(--border);
     color:var(--text-secondary);
     max-width:320px;
@@ -682,7 +692,7 @@
     const theadHtml = '<thead><tr>' + tableHeader.map((h, i) => {
       const active = sortCol === i;
       const arrow = active ? (sortDir === 1 ? '▲' : '▼') : '↕';
-      return `<th class="sortable${active ? ' sort-active' : ''}" data-col="${i}">${escapeHtml(h)}<span class="sort-arrow">${arrow}</span></th>`;
+      return `<th class="sortable${active ? ' sort-active' : ''}" data-col="${i}"><span class="column-heading"><span>${escapeHtml(h)}</span><span class="sort-arrow">${arrow}</span></span></th>`;
     }).join('') + '</tr></thead>';
 
     const tbodyHtml = '<tbody>' + slice.map(r =>
